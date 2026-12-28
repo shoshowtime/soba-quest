@@ -97,7 +97,7 @@ const bar = (p) => {
 
 function renderHud() {
   const p = progress(visits);
-  $('#hud').innerHTML = `<img class="logo" src="logo.png" alt="そばっしょ！"><button id="galbtn" aria-label="相棒を見る">${gal(p.stage, p.branch, 50, true)}</button>
+  $('#hud').innerHTML = `<img class="logo" src="logo.png" alt="そばっしょ！"><button id="galbtn" class="${view === 'gal' ? 'on' : ''}" aria-label="相棒を見る">${gal(p.stage, p.branch, 50, true)}</button>
     <div class="grow"><b>Lv.${p.level}</b> ${esc(galName(p))}${bar(p)}</div><div class="pill">${p.xp} XP</div>`;
   $('#galbtn').onclick = () => show('gal');
 }
@@ -169,13 +169,16 @@ const getPos = () => new Promise((ok, ng) => {
   if (!navigator.geolocation) return ng(new Error('unsupported'));
   navigator.geolocation.getCurrentPosition(p => ok({lat:p.coords.latitude, lng:p.coords.longitude, acc:p.coords.accuracy}), ng, {enableHighAccuracy:true, timeout:10000});
 });
+function meIcon() {
+  const p = progress(visits);
+  return L.divIcon({className:'me', html: gal(p.stage, p.branch, 40, true), iconSize:[46,46], iconAnchor:[23,23]});
+}
 async function locate(loud) {
   try {
     myPos = await getPos();
     if (!map) return;
-    const p = progress(visits);
     if (me) me.remove();
-    me = L.marker([myPos.lat, myPos.lng], {icon: L.divIcon({className:'me', html: gal(p.stage, p.branch, 40, true), iconSize:[46,46], iconAnchor:[23,23]})}).addTo(map);
+    me = L.marker([myPos.lat, myPos.lng], {icon: meIcon()}).addTo(map);
     map.setView([myPos.lat, myPos.lng], 15);
   } catch { if (loud) toast('現在地を取得できません。位置情報の許可を確認してください。'); }
 }
@@ -228,7 +231,7 @@ function renderBook() {
   const favs = favorites(visits);
   const options = (list, cur, all) => `<option value="">${all}</option>${list.map(x => `<option ${x === cur ? 'selected' : ''}>${esc(x)}</option>`).join('')}`;
   $('#v-book').innerHTML = `<div class="stats"><div><b>${shops}</b>店</div><div><b>${visits.length}</b>杯</div><div><b>${areas.length}</b>エリア</div></div>
-    ${favs.length ? `<h3>お気に入りの4店</h3><div class="favs">${favs.map(r => `<button class="card" data-shop="${esc(r.key)}">${thumb(r.latest)}<b>${esc(r.shop)}</b><small>★${r.score}</small></button>`).join('')}</div>` : ''}
+    ${favs.length ? `<h3>わたしの推しそば</h3><div class="favs">${favs.map(r => `<button class="card" data-shop="${esc(r.key)}">${thumb(r)}<b>${esc(r.shop)}</b><small>★${r.score}</small></button>`).join('')}</div>` : ''}
     <input id="bq" type="search" placeholder="店名・エリア・メニュー・タグで検索" value="${esc(bookQuery)}">
     <div class="filters"><select id="barea" aria-label="エリアで絞る">${options(areas, bookArea, '全エリア')}</select><select id="btag" aria-label="タグで絞る">${options(tags, bookTag, '全タグ')}</select>
       <button class="btn small likebtn ${bookFav ? 'on' : ''}" id="bfav" aria-pressed="${bookFav}">♥だけ</button></div>
@@ -326,12 +329,12 @@ function renderRank() {
 function shareImage(title, list, top) {
   const c = document.createElement('canvas'); c.width = 1080; c.height = 1350;
   const g = c.getContext('2d');
-  g.fillStyle = '#1f2a63'; g.fillRect(0,0,1080,1350);
-  g.fillStyle = '#ffd447'; g.font = 'bold 72px sans-serif'; g.fillText(title, 70, 140);
+  g.fillStyle = '#710f0d'; g.fillRect(0,0,1080,1350);
+  g.fillStyle = '#f7be3c'; g.font = 'bold 72px sans-serif'; g.fillText(title, 70, 140);
   g.fillStyle = '#fff'; g.font = '44px sans-serif'; g.fillText(`${list.length}杯 / ${new Set(list.map(shopKey)).size}店`, 70, 220);
   top.forEach((r,i) => {
     const y = 340 + i*92;
-    g.fillStyle = '#35d6c2'; g.font = 'bold 48px sans-serif'; g.fillText(i+1, 70, y);
+    g.fillStyle = '#ffe3a0'; g.font = 'bold 48px sans-serif'; g.fillText(i+1, 70, y);
     g.fillStyle = '#fff'; g.font = '46px sans-serif'; g.fillText(r.shop, 170, y, 640);
     g.textAlign = 'right'; g.fillText(`${r.count}回`, 1010, y); g.textAlign = 'left';
   });
@@ -641,7 +644,7 @@ async function visitForm(v, wish, again, draft) {
   const base = again ? {shop:again.shop, branch:again.branch || '', area:again.area, address:again.address || '', type:again.type, date: today(), scores:null, special:again.special || '', side:null, price:'', memo:'', menu:'', photo:'', visibility:'private', loc:again.loc, stamp:false} : null;
   const cur = v || base || {shop: wish?.name || '', area:'', type: TYPES[0], date: today(), scores:{}, special:'', side:null, price:'', memo:'', menu:'', photo:'', visibility:'private', loc: null, stamp:false};
   const MAX_PHOTOS = 8;
-  let photos = v ? [...await fullPhotos(v)] : [], gps = null, busy = false, saving = false, picked = null, dirty = false, draftTimer;
+  let photos = v ? [...await fullPhotos(v)] : [], gps = null, busy = false, saving = false, picked = null, dirty = false, draftTimer, holdDraft = !v && !draft;
   const names = [...new Set(visits.map(x => x.shop))];
   const menus = [...new Set(visits.map(x => x.menu).filter(Boolean))];
   const slider = (k, n, val) => `<label class="sl"><span>${n}</span><input type="range" name="${k}" min="1" max="10" value="${val}"><output>${val}</output></label>`;
@@ -685,13 +688,15 @@ async function visitForm(v, wish, again, draft) {
   // 下書き: 新しい記録は、入力するたびに端末に残す(戻るボタンで閉じても消えない)
   const writeDraft = () => {
     clearTimeout(draftTimer); draftTimer = null;
-    if (v || saving || !form.isConnected || !dirty) return;
-    tx('photos','readwrite', s => s.put({id:'draft', fields:fields(), photos, againId:again?.id || '', wishId:wish?.id || '', loc:picked ? {lat:picked.lat, lng:picked.lng, name:picked.name} : null})).catch(() => {});
+    if (v || saving || holdDraft || !form.isConnected || !dirty) return;
+    return tx('photos','readwrite', s => s.put({id:'draft', fields:fields(), photos, againId:again?.id || '', wishId:wish?.id || '', loc:picked ? {lat:picked.lat, lng:picked.lng, name:picked.name} : null}))
+      .then(() => true, () => { toast('下書きを保存できませんでした。スマホの空き容量を確認してね。'); return false; });
   };
   const touch = () => { dirty = true; clearTimeout(draftTimer); if (!v) draftTimer = setTimeout(writeDraft, 400); };
   const leave = () => {
     if (v && dirty && !confirm('直した内容を保存せずに閉じますか？')) return false;
-    if (!v && dirty) { writeDraft(); toast('下書きに残しました。'); }
+    if (!v && dirty && holdDraft) return confirm('前の書きかけを残して、今の入力は捨てて閉じますか？');
+    if (!v && dirty) writeDraft()?.then(ok => ok && toast('下書きに残しました。'));
     return true;
   };
   d.oncancel = e => { if (!leave()) e.preventDefault(); };
@@ -788,13 +793,14 @@ async function visitForm(v, wish, again, draft) {
   if (draft) applyDraft();
   else if (!v) {
     getDraft().then(x => {
-      if (!x || !form.isConnected || dirty) return;
+      if (!x) { holdDraft = false; if (dirty) touch(); return; }
+      if (!form.isConnected) return;
       const bar = $('#draftbar');
       bar.hidden = false;
-      bar.innerHTML = `書きかけの記録があります(${esc(x.fields.shop || '店名なし')}・写真${x.photos.length}枚)<br><button type="button" class="btn small primary" id="resume">続きから</button><button type="button" class="btn small" id="discard">消す</button>`;
+      bar.innerHTML = `書きかけの記録があります(${esc(x.fields.shop || '店名なし')}・写真${x.photos.length}枚)<br><button type="button" class="btn small primary" id="resume">続きから</button><button type="button" class="btn small" id="discard">消して新しく記録</button>`;
       $('#resume').onclick = () => visitForm(null, wishes.find(w => w.id === x.wishId), visits.find(y => y.id === x.againId), x);
-      $('#discard').onclick = async () => { await dropDraft(); bar.hidden = true; };
-    }).catch(() => {});
+      $('#discard').onclick = async () => { await dropDraft(); bar.hidden = true; holdDraft = false; if (dirty) touch(); };
+    }).catch(() => { holdDraft = false; });
     if (!wish && !again) getPos().then(p => {
       myPos = p;
       const near = shopList().filter(r => r.loc && meters(p, r.loc) <= 300).sort((a,b) => meters(p, a.loc) - meters(p, b.loc)).slice(0, 4);
@@ -855,7 +861,7 @@ async function visitForm(v, wish, again, draft) {
       await txAll(store => {
         store('visits').put(rec); store('photos').put({id:rec.id, list:photos});
         if (done) store('wishes').delete(done.id);
-        if (!v) store('photos').delete('draft');
+        if (!v && !holdDraft) store('photos').delete('draft');
       });
     } catch { return fail(); }
     d.oncancel = null; d.close(); await refresh();
@@ -933,12 +939,12 @@ const toFile = async (url, name) => new File([await (await fetch(url)).blob()], 
 async function reviewCard(v, photo) {
   const c = document.createElement('canvas'); c.width = 1080; c.height = 1350;
   const g = c.getContext('2d'), img = await loadImage(photo);
-  g.fillStyle = '#1f2a63'; g.fillRect(0,0,1080,1350);
+  g.fillStyle = '#710f0d'; g.fillRect(0,0,1080,1350);
   const k = Math.max(1080 / img.width, 900 / img.height), w = 1080 / k, h = 900 / k;
   g.drawImage(img, (img.width-w)/2, (img.height-h)/2, w, h, 0, 0, 1080, 900);
   g.fillStyle = '#fff'; g.font = 'bold 62px sans-serif'; g.fillText(v.label, 60, 990, v.scores ? 720 : 960);
-  if (v.scores) { g.fillStyle = '#ffd447'; g.font = 'bold 76px sans-serif'; g.textAlign = 'right'; g.fillText(`★${average(v).toFixed(1)}`, 1020, 995); g.textAlign = 'left'; }
-  g.fillStyle = '#35d6c2'; g.font = '40px sans-serif'; g.fillText([jpDate(v.date), v.menu].filter(Boolean).join('・'), 60, 1060, 960);
+  if (v.scores) { g.fillStyle = '#f7be3c'; g.font = 'bold 76px sans-serif'; g.textAlign = 'right'; g.fillText(`★${average(v).toFixed(1)}`, 1020, 995); g.textAlign = 'left'; }
+  g.fillStyle = '#ffe3a0'; g.font = '40px sans-serif'; g.fillText([jpDate(v.date), v.menu].filter(Boolean).join('・'), 60, 1060, 960);
   g.fillStyle = '#fff'; g.font = '40px sans-serif';
   let line = '', y = 1130;
   for (const ch of (v.memo || '').replace(/\s+/g, ' ')) {
@@ -965,16 +971,17 @@ async function share(files, text) {
 async function detail(v) {
   const d = $('#dlg'), photos = await fullPhotos(v);
   d.innerHTML = `<div>${photos.length ? `<div class="gallery">${photos.map(p => `<img class="big" src="${esc(p)}" alt="">`).join('')}</div>` : ''}
-    <div class="review-head"><div><h2>${esc(v.label)}</h2><p class="note">${nth(v)}回目・${esc(v.date)}・${esc(v.type)}${v.menu ? '・' + esc(v.menu) : ''}${v.area ? '・' + esc(v.area) : ''}${v.price ? '・' + esc(v.price) : ''}${v.stamp ? '・現地スタンプ' : ''}${v.mata ? '・🔁また食べたい' : ''}</p></div>
+    <div class="review-head"><div><h2>${esc(v.label)}</h2><p class="note">${jpDate(v.date)} · ${nth(v)}回目</p></div>
       <div class="bigscore">${v.scores ? stars(v) : ''}</div></div>
+    <div class="tags">${[v.type, v.menu, v.area, v.price, v.stamp && '現地スタンプ', v.mata && '🔁 また食べたい'].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')}</div>
     <button class="btn small likebtn ${v.liked ? 'on' : ''}" id="like" aria-pressed="${!!v.liked}">${v.liked ? '♥ お気に入り' : '♡ お気に入りにする'}</button>
-    ${photos.length ? '<div class="sharebox"><b>📤 Instagramなどにシェア</b><br><button class="btn small" id="sharecard">レビュー入りの画像</button><button class="btn small" id="sharephoto">写真だけ</button></div>' : ''}
     ${v.memo ? `<p class="memo">${esc(v.memo)}</p>` : ''}
     ${v.tags?.length ? `<div class="tags">${v.tags.map(t => `<span>#${esc(t)}</span>`).join('')}</div>` : ''}
     ${!v.scores ? '<p class="note">この日は記録のみです。「編集」で点数とレビューを足せます。</p>' : AXES.map(([k,n]) => `<div class="meter"><span>${esc(axisName(v,k,n))}</span><i><u style="width:${v.scores[k]*10}%"></u></i><b>${esc(v.scores[k])}</b></div>`).join('')}
     ${v.side != null ? `<div class="meter"><span>天ぷら・一品</span><i><u style="width:${v.side*10}%"></u></i><b>${esc(v.side)}</b></div>` : ''}
+    ${photos.length ? '<div class="sharebox"><b>📤 Instagramなどにシェア</b><br><button class="btn small" id="sharecard">レビュー入りの画像</button><button class="btn small" id="sharephoto">写真だけ</button></div>' : ''}
     ${v.address ? `<p class="note">📍 <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(v.shop + ' ' + v.address)}" target="_blank" rel="noopener">${esc(v.address)}</a></p>` : ''}
-    <div class="actions"><button class="btn danger" id="del">削除</button><button class="btn" id="close">閉じる</button><button class="btn primary" id="edit">編集</button></div></div>`;
+    <div class="actions"><button class="btn danger" id="del">削除</button><button class="btn" id="close">お店に戻る</button><button class="btn primary" id="edit">編集</button></div></div>`;
   if (!d.open) d.showModal();
   d.scrollTop = 0; d.oncancel = null;
   $('#like').onclick = async e => {
@@ -1096,9 +1103,10 @@ function show(name) {
   view = name;
   document.querySelectorAll('.view').forEach(s => s.hidden = s.id !== 'v-' + name);
   document.querySelectorAll('nav [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === name));
+  $('#galbtn')?.classList.toggle('on', name === 'gal');
   ({book: renderBook, gal: renderGal, rank: renderRank, wish: renderWish, map: () => map?.invalidateSize()})[name]();
 }
-async function refresh() { await reload(); renderHud(); pins(); show(view); }
+async function refresh() { await reload(); renderHud(); me?.setIcon(meIcon()); pins(); show(view); }
 
 (async () => {
   try { db = await open(); }

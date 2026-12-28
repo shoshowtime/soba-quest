@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#1f2a63">
+<meta name="theme-color" content="#710f0d">
 <title>そばっしょ！</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -27,11 +27,11 @@
   <section id="v-wish" class="view scroll" hidden></section>
 </main>
 <nav>
-  <button data-v="map" class="on">マップ</button>
-  <button data-v="book">図鑑</button>
-  <button id="add" aria-label="そばを記録する">記録</button>
-  <button data-v="rank">まとめ</button>
-  <button data-v="wish">行きたい</button>
+  <button data-v="map" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14"/></svg>マップ</button>
+  <button data-v="book"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Zm0 0v14"/></svg>図鑑</button>
+  <button id="add" aria-label="そばを記録する"><i aria-hidden="true">＋</i>記録</button>
+  <button data-v="rank"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-8m7 8V4m7 16v-11M3 20h18"/></svg>まとめ</button>
+  <button data-v="wish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11Z"/></svg>行きたい</button>
 </nav>
 <dialog id="dlg"></dialog>
 <div id="toast" popover="manual" role="status"></div>
