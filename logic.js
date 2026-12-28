@@ -6,14 +6,14 @@ const axisName = (v, k, n) => k === 'special' ? v.special || n : n;
 const STAGES = [
   {xp:0, name:'見習いギャル'},
   {xp:60, name:'オタギャル'},
-  {xp:150, name:'JKギャル'},
-  {xp:280, name:'イケイケギャル'},
-  {xp:430, name:'黒ギャル'},
-  {xp:620, name:'そば巡りギャル'},
-  {xp:850, name:'そば職人ギャル'},
-  {xp:1130, name:'そばマスターギャル'},
-  {xp:1470, name:'そばギャルクイーン'},
-  {xp:1900, name:'そばギャル姫'},
+  {xp:180, name:'JKギャル'},
+  {xp:400, name:'イケイケギャル'},
+  {xp:750, name:'黒ギャル'},
+  {xp:1250, name:'そば巡りギャル'},
+  {xp:1950, name:'そば職人ギャル'},
+  {xp:2900, name:'そばマスターギャル'},
+  {xp:4150, name:'そばギャルクイーン'},
+  {xp:5800, name:'そばギャル姫'},
 ];
 const BRANCHES = {craft:'職人ギャル', travel:'旅ギャル', side:'そば前ギャル'};
 const STAMP_METERS = 150, STAMP_ACCURACY = 100;
