@@ -288,3 +288,9 @@ input[type=range],input[type=checkbox]{accent-color:var(--red)}
 #chat .bubble.mine{background:var(--red);border-color:var(--red)}
 #toast{background:#3b211bf2;color:#fff4dc;border:1px solid #f7be3c66;border-radius:14px}
 .wrapped .row em{color:var(--gold)}
+
+/* アカウント */
+.account{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid #ddceba;border-radius:16px;padding:12px 14px;margin:14px 0}
+.account .grow{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+.account small{opacity:.75;font-size:12px}
+.hello{margin:0 0 2px;font-weight:700}

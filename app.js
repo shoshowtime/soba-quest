@@ -288,18 +288,20 @@ function renderGal() {
   ];
   const areas = {};
   visits.filter(v => v.area).forEach(v => (areas[v.area.trim()] ||= new Set()).add(shopKey(v)));
-  $('#v-gal').innerHTML = `<div class="stage">${gal(p.stage, p.branch, 160)}<h2>Lv.${p.level} ${esc(galName(p))}</h2>${bar(p)}
+  $('#v-gal').innerHTML = `<div class="stage">${gal(p.stage, p.branch, 160)}${userName() ? `<p class="hello">${esc(userName())}っち、おつ〜💖</p>` : ''}<h2>Lv.${p.level} ${esc(galName(p))}</h2>${bar(p)}
       <p>${p.next ? `次の進化まで あと ${p.next.xp - p.xp} XP` : `姫ランク ★${hime}(次の★まで ${500 - (p.xp - STAGES[p.stage].xp) % 500} XP)`}</p></div>
+    ${accountCard()}
     <h3>進化の道</h3><div class="evo">${STAGES.map((s,i) => `<div class="${i>p.stage?'locked':''}">${gal(i, p.branch, 60)}<small>${i>p.stage ? '???' : s.name}</small></div>`).join('')}</div>
     <h3>バッジ</h3><div class="badges">${badges.map(([n,ok]) => `<span class="${ok?'on':''}">${n}</span>`).join('')}</div>
     <h3>エリア制覇</h3>${Object.entries(areas).sort((a,b) => b[1].size-a[1].size).map(([a,s]) => `<div class="row"><span>${esc(a)}</span><b>${s.size}店</b></div>`).join('') || '<p class="empty">記録にエリアを入れると、ここに並びます。</p>'}
     <h3>経験値の入り方</h3><p class="note">写真つき記録 +10、初めての店 +20、初めての種類 +15、現地スタンプ +10。写真のない記録と、同じ日の同じ店の2回目は 0 です。</p>
-    <h3>データのバックアップ</h3><p class="note">記録はこのスマホの中だけに保存されます。ときどき書き出して保管してください。</p>
+    <h3>データのバックアップ</h3><p class="note">ログインしていない時、記録はこのスマホの中だけに保存されます。クラウドに保存していても、ときどき書き出して保管してください。</p>
     <p class="note">${backupStatus()}<br><span id="persist"></span></p>
     <button class="btn" id="export">バックアップを書き出す</button><label class="btn">バックアップを読み込む<input type="file" id="import" accept="application/json,.json" hidden></label><label class="btn">ファイルの中身を確認<input type="file" id="verify" accept="application/json,.json" hidden></label>`;
   navigator.storage?.persisted?.().then(ok => { const el = $('#persist'); if (el) el.textContent = ok ? '自動削除からの保護: オン' : '自動削除からの保護: オフ(ホーム画面に追加して使うと、オンになりやすいです)'; });
   $('#verify').onchange = e => { verifyBackup(e.target.files[0]); e.target.value = ''; };
   $('#export').onclick = exportData;
+  $('#account').onclick = accountForm;
   $('#import').onchange = e => importData(e.target.files[0]);
 }
 
@@ -331,7 +333,7 @@ function shareImage(title, list, top) {
   const g = c.getContext('2d');
   g.fillStyle = '#710f0d'; g.fillRect(0,0,1080,1350);
   g.fillStyle = '#f7be3c'; g.font = 'bold 72px sans-serif'; g.fillText(title, 70, 140);
-  g.fillStyle = '#fff'; g.font = '44px sans-serif'; g.fillText(`${list.length}杯 / ${new Set(list.map(shopKey)).size}店`, 70, 220);
+  g.fillStyle = '#fff'; g.font = '44px sans-serif'; g.fillText(`${userName() ? userName() + 'の ' : ''}${list.length}杯 / ${new Set(list.map(shopKey)).size}店`, 70, 220, 940);
   top.forEach((r,i) => {
     const y = 340 + i*92;
     g.fillStyle = '#ffe3a0'; g.font = 'bold 48px sans-serif'; g.fillText(i+1, 70, y);
@@ -952,6 +954,7 @@ async function reviewCard(v, photo) {
     line += ch;
   }
   g.fillText(line, 60, y);
+  if (userName()) { g.fillStyle = '#ffe3a0'; g.font = 'bold 36px sans-serif'; g.fillText(`by ${userName()}`, 60, 1300, 660); }
   const logo = $('.logo');
   if (logo?.complete && logo.naturalWidth) g.drawImage(logo, 750, 1230, 290, 290*logo.naturalHeight/logo.naturalWidth);
   return toFile(c.toDataURL('image/jpeg', 0.92), 'soba-review.jpg');
@@ -1106,7 +1109,7 @@ function show(name) {
   $('#galbtn')?.classList.toggle('on', name === 'gal');
   ({book: renderBook, gal: renderGal, rank: renderRank, wish: renderWish, map: () => map?.invalidateSize()})[name]();
 }
-async function refresh() { await reload(); renderHud(); me?.setIcon(meIcon()); pins(); show(view); }
+async function refresh() { await reload(); renderHud(); me?.setIcon(meIcon()); pins(); show(view); syncSoon(); }
 
 (async () => {
   try { db = await open(); }
@@ -1126,5 +1129,6 @@ async function refresh() { await reload(); renderHud(); me?.setIcon(meIcon()); p
     history.replaceState(null, '', location.pathname);
     show('wish'); wishForm(null, {name: q.get('title') || '', url});
   }
+  startCloud();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
