@@ -117,26 +117,14 @@ input[type=range]{width:100%;accent-color:var(--pink)}
 .icons input:checked+span{border-color:var(--pink);background:#ffe3ee}
 
 .gal .bob{animation:bob .9s steps(1) infinite}
-.gal .blink{opacity:0;animation:blink 3.6s steps(1) infinite}
 @keyframes bob{50%{transform:translateY(5px)}}
-@keyframes blink{92%{opacity:1}97%{opacity:0}}
 .evo{display:grid;grid-template-columns:repeat(5,1fr);gap:8px 4px}
 .feed{text-align:center}
 .yard{position:relative;height:280px;display:flex;justify-content:center;align-items:flex-end;padding-bottom:12px;border-radius:16px;overflow:hidden;background:linear-gradient(#aee3ff 70%,#b7e68f 70%)}
 .yard.flash{animation:flash .3s steps(1) infinite}
 @keyframes flash{50%{background:#fff;filter:brightness(1.8)}}
-#bowl{position:absolute;left:8px;bottom:10px;animation:serve 1s steps(6) forwards}
-#bowl.gone{animation:none;left:calc(50% - 48px);bottom:80px}
 @keyframes serve{to{left:calc(50% - 48px);bottom:80px}}
-.slurp{position:absolute;left:calc(50% - 4px);bottom:112px;width:8px;height:44px;background:repeating-linear-gradient(#b7a58c 0 6px,#7f6c55 6px 10px);animation:slurp .4s steps(3) 4 forwards}
-@keyframes slurp{to{height:8px;translate:0 -36px}}
-#who.jump{animation:jump .45s steps(3) 4 alternate}
-@keyframes jump{to{translate:0 -24px}}
-.heart{position:absolute;color:#e83e78;font-size:28px;bottom:160px;animation:rise 1.4s steps(8) infinite}
-.heart.a{left:18%}.heart.b{right:18%;animation-delay:.4s}.heart.c{left:30%;animation-delay:.8s}
-@keyframes rise{to{translate:0 -90px;opacity:0}}
 .gain{position:absolute;top:14px;left:0;right:0;font-size:32px;color:#e83e78;text-shadow:2px 2px 0 #fff,-2px -2px 0 #fff}
-@media (prefers-reduced-motion:reduce){.gal *,#bowl,.heart,#who,.slurp{animation:none!important}.gal .blink,.slurp,#bowl{display:none}}
 .liked{color:#e83e78}
 .favs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:14px}
 .favs .card b{font-size:11px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:2px 5px 0}
@@ -171,3 +159,16 @@ input[type=range]{width:100%;accent-color:var(--pink)}
 .visit-head strong{color:var(--pink)}
 .visit .thumbs img{flex:none}
 .rate{font-weight:700}
+.shopname h2{font-size:18px}
+#chat{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+#chat .bubble{max-width:90%;font-size:14px;padding:9px 12px}
+#chat .bubble.mine{align-self:flex-end;background:var(--navy);color:#fff}
+.replies{display:flex;flex-wrap:wrap;margin:6px 0 10px}
+.replies .btn{border-color:var(--pink);color:var(--pink);font-weight:700}
+.galgif{display:block;image-rendering:pixelated}
+.talk .galgif{flex:none;margin:0 -30px}
+@media (prefers-reduced-motion:reduce){.gal *{animation:none!important}}
+.leaflet-marker-icon.me{display:flex;align-items:center;justify-content:center;background:#fff;border:3px solid var(--pink);border-radius:50%;box-shadow:0 2px 6px #0005;overflow:hidden}
+.me .gal{display:block;border-radius:50%}
+header{flex-wrap:wrap;row-gap:4px}
+header .logo{display:block;width:auto;height:42px;margin:0 auto;flex-basis:100%;object-fit:contain}

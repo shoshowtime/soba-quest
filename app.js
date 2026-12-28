@@ -23,36 +23,26 @@ async function reload() {
   wishes = await tx('wishes','readonly', s => s.getAll());
 }
 
-/* ---------- そばギャル(利用者のオリジナル画像 gals.png、5列×2段) ---------- */
-const CW = 288, CH = 501;
-// 各ギャルの位置合わせ(dx, dy)と、元画像での両目の範囲
-const FACES = [
-  [-47,7,    134,175, 192,241, 157,175], [-330,8,   407,458, 473,523, 157,175],
-  [-624,7,   699,748, 762,813, 157,175], [-911,7,   983,1021, 1044,1076, 158,175],
-  [-1194,8,  1291,1329, 1342,1382, 158,174], [-34,-514, 111,158, 169,213, 666,683],
-  [-335,-514, 411,458, 470,521, 667,683], [-617,-514, 702,750, 762,812, 667,683],
-  [-894,-514, 980,1027, 1038,1087, 667,683], [-1208,-514, 1270,1317, 1327,1377, 668,684],
-];
-const SKIN = ['#fdc9ac','#ffcaae','#ffcbae','#febfa1','#f2a178','#f69d72','#f99f77','#f9a57c','#f9a178','#f8a680'];
-function faceOf(stage) {
-  const [dx, dy, a0, a1, b0, b1, y0, y1] = FACES[stage];
-  const eyes = [[a0+dx, a1+dx], [b0+dx, b1+dx]];
-  return {eyes, top: y0+dy, bottom: y1+dy, mid: (eyes[0][1] + eyes[1][0]) / 2, mouth: y1+dy+26};
+/* ---------- そばギャル(利用者のオリジナル画像。立ち絵PNG と 喜ぶGIF、各10レベル) ---------- */
+const galFile = (stage, kind) => `lv${String(stage+1).padStart(2,'0')}_${kind}`;
+
+// 立ち絵。画像は352×352で、キャラクターは中央の 200×312 に収まる
+function gal(stage, branch, size=96, faceOnly=false) {
+  const height = faceOnly ? size : Math.round(size*1.5), width = faceOnly ? size : Math.round(height*200/312);
+  return `<svg class="gal" width="${width}" height="${height}" viewBox="${faceOnly ? '101 34 150 150' : '76 24 200 312'}" role="img" aria-label="そばギャル"><g class="${faceOnly ? '' : 'bob'}">
+    <image href="${galFile(stage, 'idle.png')}" width="352" height="352"/></g></svg>`;
 }
 
-function gal(stage, branch, size=96, faceOnly=false, mood='idle') {
-  const f = faceOf(stage), col = stage % 5, row = Math.floor(stage / 5);
-  const skin = SKIN[stage], ink = '#201010', y = f.top - 9, h = f.bottom - f.top + 14;
-  const cover = f.eyes.map(([a,b]) => `<rect x="${a-4}" y="${y}" width="${b-a+8}" height="${h}" fill="${skin}"/>`).join('');
-  const shut = f.eyes.map(([a,b]) => `<rect x="${a}" y="${f.bottom-8}" width="${b-a}" height="8" fill="${ink}"/>`).join('');
-  const smile = f.eyes.map(([a,b]) => `<path d="M${a+2} ${f.bottom}L${(a+b)/2} ${f.top}L${b-2} ${f.bottom}" fill="none" stroke="${ink}" stroke-width="9"/>`).join('');
-  let extra = `<g class="blink">${cover}${shut}</g>`;
-  if (mood === 'happy') extra = cover + smile;
-  if (mood === 'eat') extra = cover + shut + `<ellipse cx="${f.mid}" cy="${f.mouth}" rx="14" ry="12" fill="#902030" stroke="${ink}" stroke-width="6"/>`;
-  const view = faceOnly ? `${f.mid-95} ${f.top-105} 190 190` : `0 0 ${CW} ${CH}`;
-  const height = faceOnly ? size : size*1.5, width = faceOnly ? size : Math.round(height*CW/CH);
-  return `<svg class="gal" width="${width}" height="${height}" viewBox="${view}" role="img" aria-label="そばギャル"><g class="${faceOnly ? '' : 'bob'}">
-    <svg x="0" y="0" width="${CW}" height="${CH}" viewBox="${col*CW} ${row*CH} ${CW} ${CH}"><image href="gals.png" width="${CW*5}" height="${CH*2}"/></svg>${faceOnly ? '' : extra}</g></svg>`;
+// 喜ぶGIFを2.4秒だけ再生して、立ち絵に戻す。毎回新しいURLにして最初のコマから動かす
+async function dance(el, stage, size) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const play = el.dataset.play = String(+(el.dataset.play || 0) + 1);
+  let url;
+  try { url = URL.createObjectURL(await (await fetch(galFile(stage, 'happy.gif'))).blob()); } catch { return; }
+  const side = Math.round(size*1.5*352/312), idle = el.innerHTML;
+  if (el.dataset.play !== play) return URL.revokeObjectURL(url);
+  el.innerHTML = `<img class="galgif" src="${url}" width="${side}" height="${side}" alt="喜んでそばを食べるそばギャル">`;
+  setTimeout(() => { if (el.dataset.play === play) el.innerHTML = idle; URL.revokeObjectURL(url); }, 2400);
 }
 
 /* ---------- 画面 ---------- */
@@ -72,7 +62,7 @@ const bar = (p) => {
 
 function renderHud() {
   const p = progress(visits);
-  $('#hud').innerHTML = `<button id="galbtn" aria-label="相棒を見る">${gal(p.stage, p.branch, 46, true)}</button>
+  $('#hud').innerHTML = `<img class="logo" src="logo.png" alt="そばっしょ！"><button id="galbtn" aria-label="相棒を見る">${gal(p.stage, p.branch, 46, true)}</button>
     <div class="grow"><b>Lv.${p.level}</b> ${esc(galName(p))}${bar(p)}</div><div class="pill">${p.xp} XP</div>`;
   $('#galbtn').onclick = () => show('gal');
 }
@@ -150,7 +140,7 @@ async function locate(loud) {
     if (!map) return;
     const p = progress(visits);
     if (me) me.remove();
-    me = L.marker([myPos.lat, myPos.lng], {icon: L.divIcon({className:'me', html: gal(p.stage, p.branch, 44), iconSize:[44,66], iconAnchor:[22,63]})}).addTo(map);
+    me = L.marker([myPos.lat, myPos.lng], {icon: L.divIcon({className:'me', html: gal(p.stage, p.branch, 40, true), iconSize:[46,46], iconAnchor:[23,23]})}).addTo(map);
     map.setView([myPos.lat, myPos.lng], 15);
   } catch { if (loud) toast('現在地を取得できません。位置情報の許可を確認してください。'); }
 }
@@ -254,6 +244,8 @@ function shareImage(title, list, top) {
     g.fillStyle = '#fff'; g.font = '46px sans-serif'; g.fillText(r.shop, 170, y, 640);
     g.textAlign = 'right'; g.fillText(`${r.count}回`, 1010, y); g.textAlign = 'left';
   });
+  const logo = $('.logo');
+  if (logo?.complete && logo.naturalWidth) g.drawImage(logo, 330, 1195, 420, 420*logo.naturalHeight/logo.naturalWidth);
   c.toBlob(async blob => {
     const file = new File([blob], 'soba-ranking.png', {type:'image/png'});
     if (navigator.canShare?.({files:[file]})) return navigator.share({files:[file]}).catch(() => {});
@@ -308,29 +300,105 @@ async function askGal(useMap) {
   finally { b.disabled = false; b.textContent = 'ギャルに聞く'; }
 }
 
+const pick = a => a[Math.floor(Math.random()*a.length)];
+// 季節のおすすめ(そば全般の話。お店のメニューではない)
+function season(month = new Date().getMonth()+1) {
+  if (month === 12) return {name:'年末', cold:'せいろ', hot:'鴨南蛮', big:'天せいろ', note:'てか年末じゃん！？年越しそばの下見とかアリよりのアリっしょ🎍✨'};
+  if (month <= 2) return {name:'冬', cold:'せいろ', hot:'鴨南蛮', big:'かき揚げそば', note:'てかまじ寒くね！？🥶 あったかいの沁みみが深すぎて泣く〜'};
+  if (month <= 5) return {name:'春', cold:'せいろ', hot:'山菜そば', big:'桜えびのかき揚げ', note:'春きたー！🌸 山菜と桜えびとかテンアゲすぎん？'};
+  if (month <= 8) return {name:'夏', cold:'おろしそば', hot:'かけそば', big:'冷やしたぬき', note:'てか暑すぎて無理なんだけど🫠 冷たいの一択っしょまじで'};
+  return {name:'秋', cold:'新そば(もり)', hot:'きのこそば', big:'舞茸天せいろ', note:'新そばの季節きちゃ〜🍁 香りがガチでエグいって！！'};
+}
+function order(mood) {
+  const k = season();
+  return {
+    cold: `冷たい派！？わかる〜🫶 そしたら「${k.cold}」しか勝たん✨ 香りがまじでバイブス爆上げだから！`,
+    hot: `あったかい派ね、りょ！🙆‍♀️「${k.hot}」とかどーよ♨️ ぽかぽかで優勝すぎん？`,
+    big: `腹ペコまる！？ウケる🤣 なら「${k.big}」いっとこ！今日くらい盛ってこ〜ぜ🎉`,
+    slow: `え、まったり飲みたいの？大人すぎてエモ〜🥹 板わさと玉子焼きで“そば前”して🍶 締めはせいろっしょ💕`,
+  }[mood] + ' あ、てかメニューにあるかはお店でチェックしてね👀 なかったらぴえんだし！';
+}
+// 自分の記録から分かる好み
+function myTaste() {
+  const m = new Map();
+  visits.filter(v => v.scores).forEach(v => { const r = m.get(v.type) || [0,0]; m.set(v.type, [r[0]+average(v), r[1]+1]); });
+  const best = [...m].sort((x,y) => y[1][0]/y[1][1] - x[1][0]/x[1][1])[0];
+  return best ? `てか待って、記録見たら「${best[0]}」の点高くね！？もはや好きピじゃん🫶 バレてるからね〜😏` : 'うちまだそっちの好み勉強中なう📝 食べたら秒で教えて！まじで！';
+}
+
+// 食べログは自動取り込みをせず、検索ページを開くだけ
+const tabelog = name => `https://tabelog.com/rstLst/?vs=1&sw=${encodeURIComponent(name)}`;
+
 function suggest(list, i, center, from) {
-  const s = list[i], p = progress(visits), d = $('#dlg');
+  const s = list[i], p = progress(visits), d = $('#dlg'), k = season(), hour = new Date().getHours();
   const m = Math.round(meters(center, s)/10)*10, walk = Math.max(1, Math.ceil(m/80));
-  const pick = a => a[Math.floor(Math.random()*a.length)];
-  const line = s.wish
-    ? `これ、前に「行きたい」って言ってたお店じゃん！今行くしかなくない？`
-    : pick([`ねぇねぇ、「${s.name}」はどう？まだ行ってないっしょ！`, `今日の気分は「${s.name}」で決まりっしょ！`, `「${s.name}」、うちと開拓しに行こ！`]);
-  d.innerHTML = `<div class="talk">${gal(p.stage, p.branch, 110)}<div class="bubble">${esc(line)}</div></div>
-    <h2>${esc(s.name)}</h2><p>${from}から約${m}m・歩いて${walk}分くらい(直線距離)</p>${s.hours ? `<p class="note">営業時間の登録: ${esc(s.hours)}</p>` : ''}
-    <a class="btn primary" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${s.name} ${s.lat},${s.lng}`)}" target="_blank" rel="noopener">クチコミ・道順を見る</a>
-    ${s.wish ? '' : '<button class="btn" id="keep">行きたいに追加</button>'}
-    ${from === '現在地' ? '<button class="btn" id="bymap">地図の場所で探す</button>' : ''}
-    <p class="note">お店の情報は © OpenStreetMap の協力者によるものです。閉店や登録もれがあるので、行く前に確認してください。</p>
-    <div class="actions"><button class="btn" id="close">閉じる</button>${list.length > 1 ? '<button class="btn primary" id="next">別の店は？</button>' : ''}</div>`;
+  const time = hour < 11 ? '朝からそばとか最高かよ！' : hour < 15 ? 'ランチなう？' : hour < 18 ? '小腹すいた系？' : '夜ごはんまだっしょ？';
+  const sister = shopList().find(r => norm(r.latest.shop) === norm(s.name));
+  const first = s.wish ? 'え、待って待って！！ここ「行きたい」って言ってた店じゃん😳 今行かないでいつ行くん！？運命すぎ〜💕'
+    : sister ? `てか「${s.name}」の別の店、前行ってなかった！？👀 味くらべとかガチアツじゃん🔥 行くしかなくね？`
+    : pick([`やっほ〜🙌 てかさ、「${s.name}」行ったことある！？🥺 ないならまじで行ってみなって〜！`, `${time}✨「${s.name}」とかどーよ！？うち的にガチでアリ寄りのアリなんだけど🫶`, `ねぇねぇ聞いて！「${s.name}」気になりすぎてやばい🥹 うちと開拓しに行かん？`]);
+  d.innerHTML = `<div class="talk"><div id="face">${gal(p.stage, p.branch, 110)}</div><div class="shopname"><h2>${esc(s.name)}</h2></div></div>
+    <div id="chat" aria-live="polite"></div>
+    <div id="replies" class="replies"></div>
+    <a class="btn small" href="${mapsLink(s.name, s)}" target="_blank" rel="noopener">クチコミ・道順</a>
+    <a class="btn small" href="${tabelog(s.name)}" target="_blank" rel="noopener">食べログで見る</a>
+    <button class="btn small" id="next" ${list.length > 1 ? '' : 'hidden'}>別の店は？</button>
+    ${from === '現在地' ? '<button class="btn small" id="bymap">地図の場所で探す</button>' : ''}
+    <p class="note">お店の情報は © OpenStreetMap の協力者によるものです。行く前に営業しているか確認してね。</p>
+    <div class="actions"><button class="btn" id="close">閉じる</button></div>`;
   if (!d.open) d.showModal();
   d.scrollTop = 0; d.oncancel = null;
   $('#close').onclick = () => d.close();
-  if (list.length > 1) $('#next').onclick = () => suggest(list, (i+1) % list.length, center, from);
+  $('#next').onclick = () => suggest(list, (i+1) % list.length, center, from);
   if (from === '現在地') $('#bymap').onclick = () => { d.close(); askGal(true); };
-  if (!s.wish) $('#keep').onclick = async e => {
-    await tx('wishes','readwrite', st => st.put({id:uid(), created:Date.now(), name:s.name, url:'', note:'ギャルのおすすめ', loc:{lat:s.lat, lng:s.lng}}));
-    s.wish = true; await reload(); pins(); e.target.remove(); toast('行きたいに追加しました。');
+
+  // 直線距離と方角。道順そのものは地図アプリにまかせる
+  const dir = ['北','北東','東','南東','南','南西','西','北西'][Math.round(Math.atan2((s.lng - center.lng) * Math.cos(center.lat * Math.PI/180), s.lat - center.lat) / (Math.PI/4) + 8) % 8];
+  const far = walk > 20;
+  const here = from === '現在地' ? '今いるとこ' : '地図の真ん中';
+  const distance = `てか${here}から${dir}のほうに約${m}mだって！${far ? `歩いたら${walk}分とか無理ゲーすぎ🫠 電車かバス使お〜🚃` : walk <= 5 ? `歩いて${walk}分とか秒じゃん！ほぼ目の前でウケる🤣` : `歩いて${walk}分くらい！全然よゆーっしょ🚶‍♀️💨`}`;
+  const route = () => {
+    say(`おけまる水産🐟 ${distance} あ、これまっすぐ測ったやつだから、ガチで歩くともうちょいかかるかも🙏 道は下のボタンぽちったら地図ちゃんが案内してくれるよん🗺️✨`);
+    const origin = from === '現在地' ? `&origin=${center.lat},${center.lng}` : '';
+    $('#chat').insertAdjacentHTML('beforeend', `<a class="btn small" href="https://www.google.com/maps/dir/?api=1${origin}&destination=${s.lat},${s.lng}&travelmode=${far ? 'transit' : 'walking'}" target="_blank" rel="noopener">${far ? '🚃 電車での行き方' : '🚶 歩きの道順'}を開く</a>`);
+    $('#chat').lastElementChild.scrollIntoView({block:'nearest'});
   };
+  const say = (text, mine) => {
+    $('#chat').insertAdjacentHTML('beforeend', `<div class="bubble ${mine ? 'mine' : ''}">${esc(text)}</div>`);
+    $('#chat').lastElementChild.scrollIntoView({block:'nearest'});
+  };
+  const choices = items => {
+    $('#replies').innerHTML = items.map(([t], n) => `<button class="btn small reply" data-n="${n}">${esc(t)}</button>`).join('');
+    $('#replies').querySelectorAll('button').forEach(b => b.onclick = () => { const [t, fn] = items[+b.dataset.n]; say(t, true); fn(); });
+  };
+  const top = () => choices([
+    ['どうやって行くの？', () => { route(); top(); }],
+    ['何食べたらいい？', () => {
+      say(`${k.note} で、今どんな気分な感じ？🤔💭`);
+      choices([['冷たいの','cold'], ['温かいの','hot'], ['がっつり','big'], ['のんびり飲みたい','slow']].map(([t, mood]) => [t, () => { say(order(mood)); say(myTaste()); top(); }]));
+    }],
+    ['名物はなに？', () => {
+      say('ごめ〜んまじで🙏🥺 ここの名物、うちガチで知らんのよ〜！テキトー言うのはダサいから、一緒にググろ🔍✨');
+      $('#chat').insertAdjacentHTML('beforeend', `<a class="btn small" href="https://www.google.com/search?q=${encodeURIComponent(`${s.name} ${s.tags?.['addr:city'] || ''} そば おすすめ メニュー`)}" target="_blank" rel="noopener">おすすめメニューを検索</a>`);
+      top();
+    }],
+    ['どんなお店？', () => {
+      say([s.hours ? `営業時間は「${s.hours}」らしいよ⏰ チェックしたうち、えらくね？` : '営業時間、載ってなくてぴえん🥲 閉まってたら萎えるから行く前に見てこ！',
+        sister ? `てか別の店舗は★${sister.score}(${sister.n}回)つけてたじゃん！覚えてるうちすごくない？📝` : 'うちら初見のお店じゃん！行ったら経験値爆上がりでアツすぎ📈🔥'].join(' '));
+      top();
+    }],
+    ['行く！', () => {
+      dance($('#face'), p.stage, 110);
+      say('きゃ〜〜決まり！！🎉 テンアゲすぎる〜💕 食べたら秒で写真撮ってよ？うちにも見せなかったら病むから📸');
+      $('#replies').innerHTML = '';
+      route();
+      if (!s.wish) tx('wishes','readwrite', st => st.put({id:uid(), created:Date.now(), name:s.name, url:'', note:'ギャルのおすすめ', loc:{lat:s.lat, lng:s.lng}}))
+        .then(async () => { s.wish = true; await reload(); pins(); say('てか「行きたい」にメモって地図にピンも立てといた📍 うち仕事早すぎん？神じゃん？😎✨'); });
+    }],
+  ]);
+  say(first);
+  say(distance);
+  top();
 }
 
 /* ---------- ロケーション(お店の名前と住所) ---------- */
@@ -629,7 +697,7 @@ function visitForm(v, wish, again) {
 
 function evolved(p) {
   const d = $('#dlg');
-  d.innerHTML = `<div class="evolved">${gal(p.stage, p.branch, 160)}<h2>進化した！</h2><p>${esc(galName(p))}</p><button class="btn primary" id="ok">やったね</button></div>`;
+  d.innerHTML = `<div class="evolved">${gal(p.stage, p.branch, 160)}<h2>進化しちゃったんだけど！？🥹✨</h2><p>${esc(galName(p))}</p><button class="btn primary" id="ok">あげ〜🎉</button></div>`;
   d.showModal(); $('#ok').onclick = () => d.close();
 }
 
@@ -639,6 +707,7 @@ function shopPage(key) {
   const list = visitsOf(key);
   d.innerHTML = `<div><div class="review-head"><div><h2>${esc(r.shop)}</h2><p class="note">訪問 ${list.length}回${r.address ? '<br>📍 ' + esc(r.address) : ''}</p></div><div class="bigscore">★${r.score}</div></div>
     <button class="btn primary again" id="again">📸 また来た！(写真で記録)</button>
+    <a class="btn small" href="${tabelog(`${r.latest.shop} ${r.latest.branch || ''}`.trim())}" target="_blank" rel="noopener">食べログで見る</a>
     ${list.map((v,i) => `<div class="visit"><div class="visit-head"><b>${i+1}回目</b><span>${jpDate(v.date)}</span><strong>${stars(v)}</strong></div>
       ${photosOf(v).length ? `<div class="thumbs">${photosOf(v).map(p => `<img src="${esc(p)}" alt="">`).join('')}</div>` : ''}
       ${v.memo ? `<p class="memo">${esc(v.memo)}</p>` : ''}
@@ -676,16 +745,11 @@ function detail(v) {
 }
 
 /* ---------- そばをあげる演出 ---------- */
-const BOWL = `<svg width="96" height="72" viewBox="0 0 16 12" shape-rendering="crispEdges" aria-hidden="true">
-  <path fill="#24131a" d="M2 3h12v1h2v3h-1v2h-2v2h-2v1H5v-1H3V9H1V7H0V4h2z"/><path fill="#b7a58c" d="M3 3h10v1h1v1H2V4h1z"/>
-  <path fill="#7f6c55" d="M4 4h2v1H4zM8 3h2v1H8zM11 4h1v1h-1z"/><path fill="#4f9a46" d="M7 4h1v1H7z"/>
-  <path fill="#c0392b" d="M1 5h14v2h-1v2h-2v2h-2v0H6V11H4V9H2V7H1z"/><path fill="#fbf4e6" d="M2 6h12v1H2z"/></svg>`;
-
 function feed(before, after, note) {
   const d = $('#dlg'), gain = after.xp - before.xp, evolves = after.stage > before.stage, timers = [];
   const pct = p => p.next ? Math.round((p.xp - STAGES[p.stage].xp) / (p.next.xp - STAGES[p.stage].xp) * 100) : 100;
-  d.innerHTML = `<div class="feed"><div class="yard"><div id="who">${gal(before.stage, before.branch, 160)}</div><div id="bowl">${BOWL}</div><div id="fx"></div></div>
-    <h2 id="say" aria-live="polite">そば、どうぞ！</h2><div class="xp"><i id="gauge" style="width:${pct(before)}%"></i></div>
+  d.innerHTML = `<div class="feed"><div class="yard"><div id="who">${gal(before.stage, before.branch, 160)}</div><div id="fx"></div></div>
+    <h2 id="say" aria-live="polite">え、そばくれんの！？神〜🍜✨</h2><div class="xp"><i id="gauge" style="width:${pct(before)}%"></i></div>
     <p class="note" id="sub">Lv.${before.level} ${esc(galName(before))}</p><button class="btn primary" id="ok">とじる</button></div>`;
   d.showModal(); d.scrollTop = 0;
   const stop = () => timers.forEach(clearTimeout);
@@ -693,21 +757,20 @@ function feed(before, after, note) {
   $('#ok').onclick = () => { stop(); d.close(); };
   const quick = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const at = (ms, fn) => quick ? fn() : timers.push(setTimeout(fn, ms));
-  const face = (p, mood) => { $('#who').innerHTML = gal(p.stage, p.branch, 160, false, mood); };
-  at(1100, () => { $('#bowl').className = 'gone'; face(before, 'eat'); $('#say').textContent = 'ずずっ…ずずずっ！'; const f = faceOf(before.stage), k = 240 / CH;
-    $('#fx').innerHTML = `<div class="slurp" style="left:calc(50% + ${Math.round((f.mid - CW/2)*k) - 4}px);bottom:${Math.round(12 + (CH - f.mouth)*k) - 44}px"></div>`; });
-  at(2700, () => {
-    face(before, 'happy'); $('#who').className = 'jump';
-    $('#say').textContent = 'うまっ！最高なんだけど！';
-    $('#fx').innerHTML = `<span class="heart a">♥</span><span class="heart b">♥</span><span class="heart c">♥</span>${gain > 0 ? `<b class="gain">+${gain} XP</b>` : ''}`;
+  const who = $('#who');
+  at(1000, () => { dance(who, before.stage, 160); $('#say').textContent = 'ずずっ…ずずずっ！！🤤'; });
+  at(2400, () => {
+    $('#say').textContent = 'んんん〜っ！！うますぎて滅🥹 まじ優勝💕';
+    $('#fx').innerHTML = gain > 0 ? `<b class="gain">+${gain} XP</b>` : '';
     $('#gauge').style.width = (evolves ? 100 : pct(after)) + '%';
-    $('#sub').textContent = gain > 0 ? `経験値アップ！ +${gain} XP` : note || '経験値は、写真つきの記録で入ります(同じ店は1日1回)。';
+    $('#sub').textContent = gain > 0 ? `経験値もらえて超あげぽよ📈✨ +${gain} XP` : note || '経験値は、写真つきの記録で入ります(同じ店は1日1回)。';
     if (gain > 0 && note) $('#sub').textContent += ' ' + note;
   });
   if (evolves) {
-    at(4600, () => { $('.yard').classList.add('flash'); $('#say').textContent = 'え、なんか光ってる…！'; });
-    at(5800, () => {
-      $('.yard').classList.remove('flash'); face(after, 'happy'); $('#say').textContent = '進化した！';
+    at(4200, () => { $('.yard').classList.add('flash'); $('#say').textContent = 'え、待って待って！？うち光ってね！？😳💫'; });
+    at(5400, () => {
+      $('.yard').classList.remove('flash'); who.dataset.play = '0'; who.innerHTML = gal(after.stage, after.branch, 160);
+      dance(who, after.stage, 160); $('#say').textContent = 'やばやばやば！！進化したんだけど〜🥹✨';
       $('#gauge').style.width = pct(after) + '%';
       $('#sub').textContent = `Lv.${after.level} ${galName(after)}`;
     });
