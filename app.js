@@ -291,6 +291,7 @@ function renderGal() {
   $('#v-gal').innerHTML = `<div class="stage">${gal(p.stage, p.branch, 160)}${userName() ? `<p class="hello">${esc(userName())}っち、おつ〜💖</p>` : ''}<h2>Lv.${p.level} ${esc(galName(p))}</h2>${bar(p)}
       <p>${p.next ? `次の進化まで あと ${p.next.xp - p.xp} XP` : `姫ランク ★${hime}(次の★まで ${500 - (p.xp - STAGES[p.stage].xp) % 500} XP)`}</p></div>
     ${accountCard()}
+    <button class="btn" id="tofriends">👥 フレンズ</button>
     <h3>進化の道</h3><div class="evo">${STAGES.map((s,i) => `<div class="${i>p.stage?'locked':''}">${gal(i, p.branch, 60)}<small>${i>p.stage ? '???' : s.name}</small></div>`).join('')}</div>
     <h3>バッジ</h3><div class="badges">${badges.map(([n,ok]) => `<span class="${ok?'on':''}">${n}</span>`).join('')}</div>
     <h3>エリア制覇</h3>${Object.entries(areas).sort((a,b) => b[1].size-a[1].size).map(([a,s]) => `<div class="row"><span>${esc(a)}</span><b>${s.size}店</b></div>`).join('') || '<p class="empty">記録にエリアを入れると、ここに並びます。</p>'}
@@ -302,6 +303,7 @@ function renderGal() {
   $('#verify').onchange = e => { verifyBackup(e.target.files[0]); e.target.value = ''; };
   $('#export').onclick = exportData;
   $('#account').onclick = accountForm;
+  $('#tofriends').onclick = () => show('friends');
   $('#import').onchange = e => importData(e.target.files[0]);
 }
 
@@ -643,8 +645,8 @@ const dropDraft = () => tx('photos','readwrite', s => s.delete('draft'));
 
 async function visitForm(v, wish, again, draft) {
   const d = $('#dlg');
-  const base = again ? {shop:again.shop, branch:again.branch || '', area:again.area, address:again.address || '', type:again.type, date: today(), scores:null, special:again.special || '', side:null, price:'', memo:'', menu:'', photo:'', visibility:'private', loc:again.loc, stamp:false} : null;
-  const cur = v || base || {shop: wish?.name || '', area:'', type: TYPES[0], date: today(), scores:{}, special:'', side:null, price:'', memo:'', menu:'', photo:'', visibility:'private', loc: null, stamp:false};
+  const base = again ? {shop:again.shop, branch:again.branch || '', area:again.area, address:again.address || '', type:again.type, date: today(), scores:null, special:again.special || '', side:null, price:'', memo:'', menu:'', photo:'', visibility: shareDefault() ? 'public' : 'private', loc:again.loc, stamp:false} : null;
+  const cur = v || base || {shop: wish?.name || '', area:'', type: TYPES[0], date: today(), scores:{}, special:'', side:null, price:'', memo:'', menu:'', photo:'', visibility: shareDefault() ? 'public' : 'private', loc: null, stamp:false};
   const MAX_PHOTOS = 8;
   let photos = v ? [...await fullPhotos(v)] : [], gps = null, busy = false, saving = false, picked = null, dirty = false, draftTimer, holdDraft = !v && !draft;
   const names = [...new Set(visits.map(x => x.shop))];
@@ -681,7 +683,7 @@ async function visitForm(v, wish, again, draft) {
     <label>タグ(空白で区切る)<input name="tags" value="${esc((cur.tags || []).join(' '))}" placeholder="例: ひとり飲み 出張"></label>
     <label class="check"><input type="checkbox" name="liked" ${cur.liked ? 'checked' : ''}>♥ お気に入りにする</label>
     <label class="check"><input type="checkbox" name="mata" ${cur.mata ? 'checked' : ''}>🔁 また食べたい</label></div>
-    <label>公開設定<select name="visibility"><option value="private" ${cur.visibility==='private'?'selected':''}>自分だけ</option><option value="public" ${cur.visibility==='public'?'selected':''}>公開する(公開機能ができたら)</option></select></label>
+    <label>公開設定<select name="visibility"><option value="private" ${cur.visibility==='private'?'selected':''}>自分だけ</option><option value="public" ${cur.visibility==='public'?'selected':''}>フレンドに見せる</option></select></label>
     <div class="actions"><button type="button" class="btn" id="cancel">閉じる</button><button class="btn primary" id="save">保存</button></div></form>`;
   if (!d.open) d.showModal();
   d.scrollTop = 0;
@@ -914,6 +916,7 @@ async function shopPage(key) {
   d.innerHTML = `<div><div class="review-head"><div><h2>${esc(r.shop)}</h2><p class="note">訪問 ${list.length}回${r.address ? '<br>📍 ' + esc(r.address) : ''}</p></div><div class="bigscore">★${r.score}</div></div>
     <button class="btn primary again" id="again">📸 また来た！(写真で記録)</button>
     <a class="btn small" href="${tabelog(`${r.latest.shop} ${r.latest.branch || ''}`.trim())}" target="_blank" rel="noopener">食べログで見る</a>
+    <button class="btn small" id="recommend">💌 おすすめを送る</button>
     <button class="btn small" id="rename">お店の名前を直す</button>
     <div class="last"><b>前回(${jpDate(last.date)})</b><br>${esc(last.menu || last.type)}・${stars(last)}${last.memo ? `<br>「${esc(last.memo)}」` : ''}</div>
     ${rated.length > 1 ? `<h3>点数の移り変わり</h3><div class="trend">${rated.slice(-12).map(v => `<i style="height:${average(v)*10}%" title="${esc(v.date)}">${average(v)}</i>`).join('')}</div>` : ''}
@@ -928,6 +931,7 @@ async function shopPage(key) {
   $('#close').onclick = () => d.close();
   $('#again').onclick = () => visitForm(null, null, r.latest);
   $('#rename').onclick = () => renameShop(key);
+  $('#recommend').onclick = () => recommend(key);
   d.querySelectorAll('[data-id]').forEach(b => b.onclick = () => detail(visits.find(v => v.id === b.dataset.id)));
 }
 
@@ -1107,7 +1111,7 @@ function show(name) {
   document.querySelectorAll('.view').forEach(s => s.hidden = s.id !== 'v-' + name);
   document.querySelectorAll('nav [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === name));
   $('#galbtn')?.classList.toggle('on', name === 'gal');
-  ({book: renderBook, gal: renderGal, rank: renderRank, wish: renderWish, map: () => map?.invalidateSize()})[name]();
+  ({book: renderBook, gal: renderGal, rank: renderRank, wish: renderWish, friends: renderFriends, map: () => map?.invalidateSize()})[name]();
 }
 async function refresh() { await reload(); renderHud(); me?.setIcon(meIcon()); pins(); show(view); syncSoon(); }
 
@@ -1121,6 +1125,7 @@ async function refresh() { await reload(); renderHud(); me?.setIcon(meIcon()); p
   $('#locate').onclick = () => locate(true);
   $('#ask').onclick = () => askGal(false);
   $('#list').onclick = scoreList;
+  $('#friends').onclick = () => show('friends');
   // インスタなどから「共有」で受け取る
   const q = new URLSearchParams(location.search);
   const shared = [q.get('url'), q.get('text'), q.get('title')].filter(Boolean).join(' ');

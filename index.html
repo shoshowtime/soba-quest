@@ -19,12 +19,14 @@
     <div id="mapmsg" class="mapmsg" hidden></div>
     <button id="ask">ギャルに聞く</button>
     <button id="list">★ 点数順</button>
+    <button id="friends">👥 フレンズ</button>
     <button id="locate" class="round" aria-label="現在地へ">◎<small>現在地</small></button>
   </section>
   <section id="v-book" class="view scroll" hidden></section>
   <section id="v-gal" class="view scroll" hidden></section>
   <section id="v-rank" class="view scroll" hidden></section>
   <section id="v-wish" class="view scroll" hidden></section>
+  <section id="v-friends" class="view scroll" hidden></section>
 </main>
 <nav>
   <button data-v="map" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14"/></svg>マップ</button>
@@ -38,6 +40,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script src="logic.js"></script>
 <script src="cloud.js"></script>
+<script src="friends.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

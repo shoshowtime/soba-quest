@@ -294,3 +294,16 @@ input[type=range],input[type=checkbox]{accent-color:var(--red)}
 .account .grow{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
 .account small{opacity:.75;font-size:12px}
 .hello{margin:0 0 2px;font-weight:700}
+
+/* フレンズ */
+#friends{position:absolute;left:10px;top:10px;z-index:500;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--red);font-weight:700;font-size:13px;min-height:44px;padding:8px 14px;box-shadow:0 2px 8px #0004}
+#v-friends .account b#mycode{font-size:22px;letter-spacing:2px}
+.addfriend{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.addfriend input{flex:1;min-width:0}
+.friendchips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.friendchips button{border:1px solid #ddceba;border-radius:99px;background:var(--surface);color:var(--ink);padding:8px 14px;min-height:40px}
+.friendchips button.on{background:var(--red);color:#fffaf0;border-color:var(--red)}
+.friendcard{display:flex;gap:12px;background:var(--surface);border:1px solid #ddceba;border-radius:16px;padding:12px;margin:10px 0}
+.friendcard img{width:84px;height:84px;object-fit:cover;border-radius:10px;flex:none}
+.friendcard .grow{display:flex;flex-direction:column;align-items:flex-start;min-width:0;overflow-wrap:anywhere}
+.friendcard p{margin:4px 0;white-space:pre-wrap}

@@ -202,7 +202,7 @@ function accountForm() {
     <p class="note" id="accmsg" role="alert"></p>
     <div class="actions"><button type="button" class="btn" id="accclose">閉じる</button><button class="btn primary">${s ? '名前を保存' : '保存・ログイン'}</button></div></form>`;
   const f = $('#acc'), msg = t => { $('#accmsg').textContent = t; };
-  const done = async () => { d.close(); await refresh(); };
+  const done = async () => { d.close(); $('#v-friends').innerHTML = ''; await refresh(); };
   $('#accclose').onclick = done;
   if (s) {
     $('#now').onclick = () => { done(); sync(); };
