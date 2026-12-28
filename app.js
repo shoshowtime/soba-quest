@@ -648,13 +648,17 @@ function paintFound() {
 
 // Google マップは店名と住所(なければ座標)で開くと、お店のページと写真が出やすい
 const placeLink = w => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(w.address ? `${w.name} ${w.address}` : w.loc ? `${w.name} ${w.loc.lat},${w.loc.lng}` : w.name)}`;
+const WISH_ICONS = {
+  pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-5.6-7-11a7 7 0 0 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>',
+  bowl: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11h18a9 9 0 0 1-18 0zM8 21h8M8 3l1 5M14 3l-1 5"/></svg>',
+  check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></svg>',
+  link: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18-3-3-3-15 0-18z"/></svg>',
+};
 function wishCard(w, m) {
   const site = safeUrl(w.url);
-  return `<div class="wish"><div class="grow"><b>${esc(w.name)}</b>${m < 1e9 ? `<small>現在地から${dist(m)}</small>` : ''}${w.note ? `<p>${esc(w.note)}</p>` : ''}
-    <div>${site ? `<a class="btn small" href="${esc(site)}" target="_blank" rel="noopener">お店のリンク</a>` : ''}
-    <a class="btn small" href="${esc(placeLink(w))}" target="_blank" rel="noopener">Googleマップ</a>
-    <a class="btn small" href="${tabelog(w.name)}" target="_blank" rel="noopener">食べログ</a>
-    <button class="btn small" data-go="${esc(w.id)}">行った</button><button class="btn small" data-ed="${esc(w.id)}">編集</button></div></div></div>`;
+  return `<div class="wish slim"><div class="wishhead"><b>${esc(w.name)}</b>${m < 1e9 ? `<small>${dist(m)}</small>` : ''}${site ? `<a class="wicon" href="${esc(site)}" target="_blank" rel="noopener" aria-label="お店のリンク">${WISH_ICONS.link}</a>` : ''}<button class="wicon" data-ed="${esc(w.id)}" aria-label="編集">${WISH_ICONS.edit}</button></div>${w.note ? `<p>${esc(w.note)}</p>` : ''}
+    <div class="wishbtns"><a class="chip" href="${esc(placeLink(w))}" target="_blank" rel="noopener">${WISH_ICONS.pin}Google Maps</a><a class="chip" href="${tabelog(w.name)}" target="_blank" rel="noopener">${WISH_ICONS.bowl}食べログ</a><button class="chip" data-go="${esc(w.id)}">${WISH_ICONS.check}行った</button></div></div>`;
 }
 
 function renderWish() {
