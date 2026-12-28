@@ -31,19 +31,23 @@ function meters(a, b) {
 
 // 同じ名前でも150m以上離れていれば別のお店(チェーンの支店)。場所のない記録は最初のお店にまとめる
 function assignPlaces(visits) {
-  const groups = new Map();
-  for (const v of [...visits].sort((a,b) => a.created - b.created)) {
+  const groups = new Map(), sorted = [...visits].sort((a,b) => a.created - b.created);
+  for (const v of sorted) {
     const g = groups.get(baseKey(v)) || {spots: [], list: []};
     if (v.loc) {
       let i = g.spots.findIndex(s => meters(s, v.loc) <= STAMP_METERS);
       if (i < 0) i = g.spots.push(v.loc) - 1;
       v.place = `${baseKey(v)}#${i}`;
-    } else v.place = `${baseKey(v)}#0`;
+    }
     g.list.push(v); groups.set(baseKey(v), g);
   }
+  // 場所のない記録: 同じ名前の店が1か所ならそこへ。2か所以上ならどちらか分からないので別にする
   for (const g of groups.values()) for (const v of g.list) {
-    const i = +v.place.split('#').pop();
-    const hint = g.spots.length > 1 && !v.branch ? g.list.find(x => x.place === v.place && x.area)?.area || `${i+1}か所目` : '';
+    if (!v.loc) v.place = `${baseKey(v)}#${g.spots.length > 1 ? 'x' : 0}`;
+  }
+  for (const g of groups.values()) for (const v of g.list) {
+    const i = v.place.split('#').pop();
+    const hint = g.spots.length > 1 && !v.branch ? i === 'x' ? '場所なし' : g.list.find(x => x.place === v.place && x.area)?.area || `${+i+1}か所目` : '';
     v.label = v.branch ? `${v.shop} ${v.branch}` : hint ? `${v.shop}(${hint})` : v.shop;
   }
   return visits;
@@ -89,7 +93,7 @@ function inPeriod(visits, period, year) {
   });
 }
 
-function ranking(visits) {
+function ranking(visits, by = 'count') {
   const m = new Map();
   for (const v of visits) {
     const k = shopKey(v), r = m.get(k) || {shop: v.label || v.shop, days: new Set(), sum: 0, n: 0};
@@ -97,7 +101,7 @@ function ranking(visits) {
   }
   return [...m.values()]
     .map(r => ({shop: r.shop, count: r.days.size, avg: r.n ? Math.round(r.sum/r.n*10)/10 : null}))
-    .sort((a,b) => b.count - a.count || (b.avg ?? 0) - (a.avg ?? 0))
+    .sort((a,b) => by === 'avg' ? (b.avg ?? 0) - (a.avg ?? 0) || b.count - a.count : b.count - a.count || (b.avg ?? 0) - (a.avg ?? 0))
     .slice(0, 10);
 }
 

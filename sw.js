@@ -1,7 +1,7 @@
 // 電波がなくても起動できるように、アプリ本体を保存する(地図の画像は保存しない)
-const CACHE = 'soba-v5';
+const CACHE = 'soba-v8';
 const FILES = ['./','index.html','style.css','logic.js','app.js','manifest.webmanifest','icon-192.png','logo.png',
-  ...Array.from({length:10}, (_, i) => `lv${String(i+1).padStart(2,'0')}`).flatMap(n => [n + '_idle.png', n + '_happy.gif']),
+  ...Array.from({length:10}, (_, i) => `lv${String(i+1).padStart(2,'0')}`).flatMap(n => [n + '_idle.png', n + '_happy.webp', n + '_face.png']),
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js','https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

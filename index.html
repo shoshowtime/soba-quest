@@ -19,7 +19,7 @@
     <div id="mapmsg" class="mapmsg" hidden></div>
     <button id="ask">ギャルに聞く</button>
     <button id="list">★ 点数順</button>
-    <button id="locate" class="round" aria-label="現在地へ">◎</button>
+    <button id="locate" class="round" aria-label="現在地へ">◎<small>現在地</small></button>
   </section>
   <section id="v-book" class="view scroll" hidden></section>
   <section id="v-gal" class="view scroll" hidden></section>
@@ -34,7 +34,7 @@
   <button data-v="wish">行きたい</button>
 </nav>
 <dialog id="dlg"></dialog>
-<div id="toast" hidden></div>
+<div id="toast" popover="manual" role="status"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script src="logic.js"></script>
 <script src="app.js"></script>
