@@ -97,6 +97,9 @@ async function syncOnce() {
   for (const [kind, store] of Object.entries(KINDS))
     for (const rec of await tx(store,'readonly', s => s.getAll())) local.set(`${kind}:${rec.id}`, rec);
 
+  // 新しい端末などで記録を取り戻す間は、ロード画面を出す
+  if (!local.size && [...remote.values()].some(r => !r.deleted)) loading(true);
+
   let changed = false;
   for (const key of new Set([...remote.keys(), ...local.keys(), ...Object.keys(done)])) {
     const [kind, ...rest] = key.split(':'), id = rest.join(':'), store = KINDS[kind];
@@ -168,7 +171,7 @@ function sync() {
     } catch (e) {
       console.warn('sync', e);
       setSync(e.message === 'login' ? 'ログインし直してください。' : 'クラウドに保存できませんでした。記録はこのスマホに残っています。');
-    } finally { syncing = null; }
+    } finally { syncing = null; loading(false); }
     if (changed) await refresh();
   })();
   return syncing;

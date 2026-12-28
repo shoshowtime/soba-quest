@@ -385,6 +385,7 @@ async function askGal(useMap) {
   if (!map) return toast('地図を読み込めていないので、探せません。');
   const b = $('#ask');
   b.disabled = true; b.textContent = '探してる…';
+  loading(true);
   try {
     let center, from = '現在地';
     if (!useMap) {
@@ -403,7 +404,7 @@ async function askGal(useMap) {
     arrange(found, center);
     suggest(found, 0, center, from);
   } catch { toast('お店を探せませんでした。電波を確認して、少し待ってからもう一度どうぞ。'); }
-  finally { b.disabled = false; b.textContent = 'ギャルに聞く'; }
+  finally { loading(false); b.disabled = false; b.textContent = 'ギャルに聞く'; }
 }
 
 const pick = a => a[Math.floor(Math.random()*a.length)];
@@ -1116,6 +1117,7 @@ function show(name) {
 async function refresh() { await reload(); renderHud(); me?.setIcon(meIcon()); pins(); show(view); syncSoon(); }
 
 (async () => {
+  const intro = splash();
   try { db = await open(); }
   catch { document.body.textContent = 'このブラウザでは記録を保存できません。通常モードの Chrome で開いてください。'; return; }
   await migrate(); await reload(); renderHud(); initMap(); pins();
@@ -1134,6 +1136,6 @@ async function refresh() { await reload(); renderHud(); me?.setIcon(meIcon()); p
     history.replaceState(null, '', location.pathname);
     show('wish'); wishForm(null, {name: q.get('title') || '', url});
   }
-  startCloud();
+  intro.then(startCloud);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
