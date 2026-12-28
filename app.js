@@ -310,6 +310,20 @@ function renderGal() {
 
 const PERIODS = {all:'総合', year:'年間', h1:'上半期', h2:'下半期'};
 let rankBy = 'count';
+const openYears = new Set();
+// 年ごとに、月別の全記録を見返せる
+function archive() {
+  if (!visits.length) return '';
+  const years = [...new Set(visits.map(v => v.date.slice(0,4)))].sort().reverse();
+  return `<h3>🗂 年ごとのアーカイブ</h3>${years.map(y => {
+    const list = visits.filter(v => v.date.startsWith(y)).sort((a,b) => b.date.localeCompare(a.date) || b.created - a.created);
+    const rated = list.filter(v => v.scores);
+    const avg = rated.length ? `・平均${(rated.reduce((s,v) => s + average(v), 0) / rated.length).toFixed(1)}点` : '';
+    const months = [...new Set(list.map(v => v.date.slice(5,7)))];
+    return `<details class="arch" data-year="${esc(y)}" ${openYears.has(y) ? 'open' : ''}><summary><b>${esc(y)}年</b><small>${list.length}杯・${new Set(list.map(shopKey)).size}店${avg}</small></summary>
+      ${months.map(m => `<h4>${+m}月</h4>${list.filter(v => v.date.slice(5,7) === m).map(v => `<button class="archrow" data-visit="${esc(v.id)}">${thumb(v)}<span><b>${esc(v.label)}</b><small>${+m}/${+v.date.slice(8)}${v.menu ? '・' + esc(v.menu) : ''}</small></span><strong>${stars(v)}</strong></button>`).join('')}`).join('')}</details>`;
+  }).join('')}`;
+}
 function renderRank() {
   const list = inPeriod(visits, period, year), top = ranking(list, rankBy);
   const mata = shopList().filter(r => r.mata).sort((a,b) => b.n - a.n);
@@ -323,7 +337,10 @@ function renderRank() {
       ${best ? `<p>最高の一杯<br><b>${esc(best.label)} ${average(best)}点</b></p>` : ''}</div>
     <h3>🔁 また食べたいお店</h3>${mata.map(r => `<button class="place" data-mata="${esc(r.key)}"><b>${esc(r.shop)}</b><small>★${r.score}・${r.n}回${r.menu ? '・' + esc(r.menu) : ''}</small></button>`).join('') || '<p class="empty">記録で「また食べたい」にチェックすると、ここに並びます。</p>'}
     ${histogram(list)}
-    ${top.length ? '<button class="btn" id="share">画像でシェア</button>' : ''}`;
+    ${top.length ? '<button class="btn" id="share">画像でシェア</button>' : ''}
+    ${archive()}`;
+  document.querySelectorAll('#v-rank details').forEach(el => el.ontoggle = () => openYears[el.open ? 'add' : 'delete'](el.dataset.year));
+  document.querySelectorAll('#v-rank [data-visit]').forEach(b => b.onclick = () => detail(visits.find(v => v.id === b.dataset.visit)));
   document.querySelectorAll('#v-rank [data-p]').forEach(b => b.onclick = () => { period = b.dataset.p; renderRank(); });
   document.querySelectorAll('#v-rank [data-y]').forEach(b => b.onclick = () => { year += +b.dataset.y; renderRank(); });
   document.querySelectorAll('#v-rank [data-s]').forEach(b => b.onclick = () => { rankBy = b.dataset.s; renderRank(); });
@@ -448,7 +465,7 @@ function suggest(list, i, center, from) {
   const first = s.wish ? 'え、待って待って！！ここ「行きたい」って言ってた店じゃん😳 今行かないでいつ行くん！？運命すぎ〜💕'
     : sister ? `てか「${s.name}」の別の店、前行ってなかった！？👀 味くらべとかガチアツじゃん🔥 行くしかなくね？`
     : pick([`やっほ〜🙌 てかさ、「${s.name}」行ったことある！？🥺 ないならまじで行ってみなって〜！`, `${time}✨「${s.name}」とかどーよ！？うち的にガチでアリ寄りのアリなんだけど🫶`, `ねぇねぇ聞いて！「${s.name}」気になりすぎてやばい🥹 うちと開拓しに行かん？`]);
-  d.innerHTML = `<div class="talk"><div id="face">${gal(p.stage, p.branch, 110)}</div><div class="shopname"><h2>${esc(s.name)}</h2></div></div>
+  d.innerHTML = `<button type="button" class="xclose" id="close" aria-label="閉じる">✕</button><div class="talk"><div id="face">${gal(p.stage, p.branch, 110)}</div><div class="shopname"><h2>${esc(s.name)}</h2></div></div>
     <div id="chat" aria-live="polite"></div>
     <div id="replies" class="replies"></div>
     <a class="btn small" href="${mapsLink(s.name, s)}" target="_blank" rel="noopener">クチコミ・道順</a>
@@ -456,8 +473,7 @@ function suggest(list, i, center, from) {
     <button class="btn small" id="next" ${list.length > 1 ? '' : 'hidden'}>別の店は？</button>
     ${from === '現在地' ? '<button class="btn small" id="bymap">地図の場所で探す</button>' : ''}
     <div class="seg modes">${Object.entries(SUGGEST).map(([k,n]) => `<button data-mode="${k}" class="${suggestMode===k?'on':''}">${n}</button>`).join('')}</div>
-    <p class="note">お店の情報は © OpenStreetMap の協力者によるものです。行く前に営業しているか確認してね。</p>
-    <div class="actions"><button class="btn" id="close">閉じる</button></div>`;
+    <p class="note">お店の情報は © OpenStreetMap の協力者によるものです。行く前に営業しているか確認してね。</p>`;
   if (!d.open) d.showModal();
   d.scrollTop = 0; d.oncancel = null;
   $('#close').onclick = () => d.close();
@@ -630,14 +646,11 @@ function paintFound() {
   });
 }
 
-// 写真は、自分で選んだもの → 地図データの写真 の順。なければアイコン
-const wishImage = w => /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$|^https:\/\/[^"\s]+$/.test(w.img || '') ? w.img : '';
 // Google マップは店名と住所(なければ座標)で開くと、お店のページと写真が出やすい
 const placeLink = w => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(w.address ? `${w.name} ${w.address}` : w.loc ? `${w.name} ${w.loc.lat},${w.loc.lng}` : w.name)}`;
 function wishCard(w, m) {
-  const site = safeUrl(w.url), img = wishImage(w);
-  return `<div class="wish wishrow"><a class="wishpic" href="${esc(site || placeLink(w))}" target="_blank" rel="noopener" aria-label="${esc(w.name)}を開く">${img ? `<img src="${esc(img)}" alt="" data-icon="${iconOf(w)}" referrerpolicy="no-referrer">` : iconHtml(iconOf(w))}</a>
-    <div class="grow"><b>${esc(w.name)}</b>${m < 1e9 ? `<small>現在地から${dist(m)}</small>` : ''}${w.note ? `<p>${esc(w.note)}</p>` : ''}
+  const site = safeUrl(w.url);
+  return `<div class="wish"><div class="grow"><b>${esc(w.name)}</b>${m < 1e9 ? `<small>現在地から${dist(m)}</small>` : ''}${w.note ? `<p>${esc(w.note)}</p>` : ''}
     <div>${site ? `<a class="btn small" href="${esc(site)}" target="_blank" rel="noopener">お店のリンク</a>` : ''}
     <a class="btn small" href="${esc(placeLink(w))}" target="_blank" rel="noopener">Googleマップ</a>
     <a class="btn small" href="${tabelog(w.name)}" target="_blank" rel="noopener">食べログ</a>
@@ -652,7 +665,6 @@ function renderWish() {
     <h3>行きたいリスト</h3>
     <button class="btn" id="neww">自分で入力して追加</button>
     ${[...wishes].sort((a,b) => (far(a) - far(b)) || b.created - a.created).map(w => wishCard(w, far(w))).join('') || '<p class="empty">インスタなどで気になった店を、リンクと一緒に残せます。</p>'}`;
-  document.querySelectorAll('#v-wish .wishpic img[data-icon]').forEach(img => img.onerror = () => { img.outerHTML = iconHtml(img.dataset.icon); });
   $('#neww').onclick = () => wishForm();
   $('#wsearch').onsubmit = e => { e.preventDefault(); const q = e.target.q.value.trim(); if (!q) return; e.target.q.blur(); found.q = q; runSearch(() => searchSoba(q)); };
   $('#wnear').onclick = () => runSearch(async () => { found.q = ''; myPos = await getPos(); return sobaAround(myPos, '現在地'); });
@@ -666,10 +678,9 @@ function wishForm(w, preset={}) {
   let loc = cur.loc;
   d.innerHTML = `<form><h2>行きたい店</h2>
     <label>店名<input name="name" required value="${esc(cur.name)}"></label>
-    <div class="icons">${PIN_ICONS.map(i => `<label><input type="radio" name="icon" value="${i}" ${i === iconOf(cur) ? 'checked' : ''}><span>${iconHtml(i)}</span></label>`).join('')}</div>
+    <p class="note">地図のピンのアイコン</p><div class="icons">${PIN_ICONS.map(i => `<label><input type="radio" name="icon" value="${i}" ${i === iconOf(cur) ? 'checked' : ''}><span>${iconHtml(i)}</span></label>`).join('')}</div>
     <label>リンク(インスタなど)<input name="url" type="url" inputmode="url" value="${esc(cur.url)}" placeholder="https://"></label>
     <label>メモ<textarea name="note">${esc(cur.note)}</textarea></label>
-    <label>写真(一覧の左に出ます。Google マップやお店のサイトのスクショもOK)<input type="file" id="wphoto" accept="image/*"></label>
     <p class="note">地図をタップすると、店の場所にピンを置けます(任意)。</p><div id="pick"></div>
     <div class="actions">${w ? '<button type="button" class="btn danger" id="del">削除</button>' : ''}<button type="button" class="btn" id="cancel">閉じる</button><button class="btn primary">保存</button></div></form>`;
   d.showModal();
@@ -683,16 +694,13 @@ function wishForm(w, preset={}) {
   }
   const close = () => { pm?.remove(); d.close(); };
   d.oncancel = () => pm?.remove();
-  let img = cur.img || '', reading = Promise.resolve();
-  $('#wphoto').onchange = e => { const file = e.target.files[0]; if (file) reading = shrink(file).then(thumbnail).then(x => { img = x; }).catch(() => toast('この写真は読み込めませんでした。')); };
   $('#cancel').onclick = close;
   if (w) $('#del').onclick = async () => { if (!confirm(`「${w.name}」を削除しますか？`)) return; await tx('wishes','readwrite', s => s.delete(w.id)); close(); await refresh(); };
   $('form', d).onsubmit = async e => {
     e.preventDefault();
     const f = new FormData(e.target), name = f.get('name').trim();
     if (!name) return toast('店名を入れてください。');
-    await reading;
-    await tx('wishes','readwrite', s => s.put({id: w?.id || uid(), created: w?.created || Date.now(), name, url: safeUrl(f.get('url').trim()), img, address: cur.address || '', note: f.get('note'), icon: f.get('icon'), loc}));
+    await tx('wishes','readwrite', s => s.put({id: w?.id || uid(), created: w?.created || Date.now(), name, url: safeUrl(f.get('url').trim()), ...(cur.img ? {img: cur.img} : {}), address: cur.address || '', note: f.get('note'), icon: f.get('icon'), loc}));
     close(); await refresh();
   };
 }
@@ -820,8 +828,9 @@ async function visitForm(v, wish, again, draft) {
   $('#cancel').onclick = () => { if (leave()) d.close(); };
   const thumbs = () => {
     const el = $('#thumbs');
-    el.innerHTML = photos.map((p,i) => `<div><img src="${esc(p)}" alt="写真${i+1}"><button type="button" data-i="${i}" aria-label="写真を外す">×</button></div>`).join('');
-    el.querySelectorAll('button').forEach(x => x.onclick = () => { photos.splice(+x.dataset.i, 1); thumbs(); touch(); });
+    el.innerHTML = photos.map((p,i) => `<div><img src="${esc(p)}" alt="写真${i+1}"><button type="button" data-i="${i}" aria-label="写真を外す">×</button>${photos.length > 1 ? `<span class="order"><button type="button" data-move="${i}" data-to="${i-1}" aria-label="写真${i+1}を前へ" ${i ? '' : 'disabled'}>◀</button><small>${i ? i+1 : '表紙'}</small><button type="button" data-move="${i}" data-to="${i+1}" aria-label="写真${i+1}を後ろへ" ${i < photos.length-1 ? '' : 'disabled'}>▶</button></span>` : ''}</div>`).join('');
+    el.querySelectorAll('[data-i]').forEach(x => x.onclick = () => { photos.splice(+x.dataset.i, 1); thumbs(); touch(); });
+    el.querySelectorAll('[data-move]').forEach(x => x.onclick = () => { const [p] = photos.splice(+x.dataset.move, 1); photos.splice(+x.dataset.to, 0, p); thumbs(); touch(); });
   };
   thumbs();
   $('#file').onchange = async e => {
@@ -992,6 +1001,7 @@ async function shopPage(key) {
     <button class="btn primary again" id="again">📸 また来た！(写真で記録)</button>
     <a class="btn small" href="${tabelog(`${r.latest.shop} ${r.latest.branch || ''}`.trim())}" target="_blank" rel="noopener">食べログで見る</a>
     <button class="btn small" id="recommend">💌 おすすめを送る</button>
+    ${list.some(v => pics.get(v.id).length) ? '<button class="btn small" id="shopshare">📤 SNSでシェア</button>' : ''}
     <button class="btn small" id="rename">お店の名前を直す</button>
     <div class="last"><b>前回(${jpDate(last.date)})</b><br>${esc(last.menu || last.type)}・${stars(last)}${last.memo ? `<br>「${esc(last.memo)}」` : ''}</div>
     ${rated.length > 1 ? `<h3>点数の移り変わり</h3><div class="trend">${rated.slice(-12).map(v => `<i style="height:${average(v)*10}%" title="${esc(v.date)}">${average(v)}</i>`).join('')}</div>` : ''}
@@ -1007,29 +1017,48 @@ async function shopPage(key) {
   $('#again').onclick = () => visitForm(null, null, r.latest);
   $('#rename').onclick = () => renameShop(key);
   $('#recommend').onclick = () => recommend(key);
+  if ($('#shopshare')) $('#shopshare').onclick = async () => {
+    const withPics = list.filter(v => pics.get(v.id).length);
+    await detail(withPics.filter(v => v.scores).at(-1) || withPics.at(-1));
+    d.querySelector('.sharebox').scrollIntoView({block:'center'});
+  };
   d.querySelectorAll('[data-id]').forEach(b => b.onclick = () => detail(visits.find(v => v.id === b.dataset.id)));
 }
 
 /* ---------- Instagram などへのシェア ---------- */
 // 住所や場所の情報は入れない。文章は貼り付けられるようにコピーしておく
-const caption = v => [`${v.label}${v.scores ? ` ★${average(v).toFixed(1)}` : ''}`, v.menu, v.memo, '#そばっしょ #蕎麦 #そば活'].filter(Boolean).join('\n');
+const scoreLine = v => !v.scores ? '' : [...AXES.map(([k,n]) => `${axisName(v,k,n)} ${v.scores[k]}`), ...(v.side != null ? [`天ぷら・一品 ${v.side}`] : [])].join(' / ');
+const caption = v => [`${v.label}${v.scores ? ` ★${average(v).toFixed(1)}` : ''}`, v.menu, scoreLine(v), v.memo, '#そばっしょ #蕎麦 #そば活'].filter(Boolean).join('\n');
 const loadImage = src => new Promise((ok, ng) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ng; i.src = src; });
 const toFile = async (url, name) => new File([await (await fetch(url)).blob()], name, {type:'image/jpeg'});
 
-// 1枚目の写真に、店名・点数・ひとことを入れた 1080×1350 の画像
+// 選んだ写真に、店名・点数の内訳・ひとことを入れた 1080×1350 の画像
 async function reviewCard(v, photo) {
   const c = document.createElement('canvas'); c.width = 1080; c.height = 1350;
   const g = c.getContext('2d'), img = await loadImage(photo);
   g.fillStyle = '#710f0d'; g.fillRect(0,0,1080,1350);
-  const k = Math.max(1080 / img.width, 900 / img.height), w = 1080 / k, h = 900 / k;
-  g.drawImage(img, (img.width-w)/2, (img.height-h)/2, w, h, 0, 0, 1080, 900);
-  g.fillStyle = '#fff'; g.font = 'bold 62px sans-serif'; g.fillText(v.label, 60, 990, v.scores ? 720 : 960);
-  if (v.scores) { g.fillStyle = '#f7be3c'; g.font = 'bold 76px sans-serif'; g.textAlign = 'right'; g.fillText(`★${average(v).toFixed(1)}`, 1020, 995); g.textAlign = 'left'; }
-  g.fillStyle = '#ffe3a0'; g.font = '40px sans-serif'; g.fillText([jpDate(v.date), v.menu].filter(Boolean).join('・'), 60, 1060, 960);
-  g.fillStyle = '#fff'; g.font = '40px sans-serif';
-  let line = '', y = 1130;
+  const k = Math.max(1080 / img.width, 720 / img.height), w = 1080 / k, h = 720 / k;
+  g.drawImage(img, (img.width-w)/2, (img.height-h)/2, w, h, 0, 0, 1080, 720);
+  g.fillStyle = '#fff'; g.font = 'bold 58px sans-serif'; g.fillText(v.label, 60, 800, v.scores ? 720 : 960);
+  if (v.scores) { g.fillStyle = '#f7be3c'; g.font = 'bold 76px sans-serif'; g.textAlign = 'right'; g.fillText(`★${average(v).toFixed(1)}`, 1020, 806); g.textAlign = 'left'; }
+  g.fillStyle = '#ffe3a0'; g.font = '36px sans-serif'; g.fillText([jpDate(v.date), v.menu].filter(Boolean).join('・'), 60, 856, 960);
+  let y = 925;
+  if (v.scores) {
+    const rows = AXES.map(([key,n]) => [axisName(v,key,n), v.scores[key]]);
+    if (v.side != null) rows.push(['天ぷら・一品', v.side]);
+    rows.forEach(([name, val], i) => {
+      const x = i % 2 ? 570 : 60, ry = 920 + Math.floor(i/2) * 58;
+      g.fillStyle = '#fff'; g.font = '32px sans-serif'; g.fillText(name, x, ry, 190);
+      g.fillStyle = '#ffffff33'; g.fillRect(x+205, ry-22, 180, 18);
+      g.fillStyle = '#f7be3c'; g.fillRect(x+205, ry-22, 18*val, 18);
+      g.font = 'bold 36px sans-serif'; g.textAlign = 'right'; g.fillText(val, x+450, ry); g.textAlign = 'left';
+    });
+    y = 920 + Math.ceil(rows.length/2) * 58 + 12;
+  }
+  g.fillStyle = '#fff'; g.font = '36px sans-serif';
+  let line = '';
   for (const ch of (v.memo || '').replace(/\s+/g, ' ')) {
-    if (g.measureText(line + ch).width > 960) { if (y > 1150) { line = line.slice(0,-1) + '…'; break; } g.fillText(line, 60, y); line = ''; y += 54; }
+    if (g.measureText(line + ch).width > 960) { if (y + 48 > 1215) { line = line.slice(0,-1) + '…'; break; } g.fillText(line, 60, y); line = ''; y += 48; }
     line += ch;
   }
   g.fillText(line, 60, y);
@@ -1053,6 +1082,7 @@ async function share(files, text) {
 async function detail(v) {
   const d = $('#dlg'), photos = await fullPhotos(v);
   d.innerHTML = `<div>${photos.length ? `<div class="gallery">${photos.map(p => `<img class="big" src="${esc(p)}" alt="">`).join('')}</div>` : ''}
+    ${photos.length > 1 ? '<button class="btn small" id="reorder">⇄ 写真の順番を入れ換える</button>' : ''}
     <div class="review-head"><div><h2>${esc(v.label)}</h2><p class="note">${jpDate(v.date)} · ${nth(v)}回目</p></div>
       <div class="bigscore">${v.scores ? stars(v) : ''}</div></div>
     <div class="tags">${[v.type, v.menu, v.area, v.price, v.stamp && '現地スタンプ', v.mata && '🔁 また食べたい'].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')}</div>
@@ -1061,7 +1091,7 @@ async function detail(v) {
     ${v.tags?.length ? `<div class="tags">${v.tags.map(t => `<span>#${esc(t)}</span>`).join('')}</div>` : ''}
     ${!v.scores ? '<p class="note">この日は記録のみです。「編集」で点数とレビューを足せます。</p>' : AXES.map(([k,n]) => `<div class="meter"><span>${esc(axisName(v,k,n))}</span><i><u style="width:${v.scores[k]*10}%"></u></i><b>${esc(v.scores[k])}</b></div>`).join('')}
     ${v.side != null ? `<div class="meter"><span>天ぷら・一品</span><i><u style="width:${v.side*10}%"></u></i><b>${esc(v.side)}</b></div>` : ''}
-    ${photos.length ? '<div class="sharebox"><b>📤 Instagramなどにシェア</b><br><button class="btn small" id="sharecard">レビュー入りの画像</button><button class="btn small" id="sharephoto">写真だけ</button></div>' : ''}
+    ${photos.length ? `<div class="sharebox"><b>📤 Instagramなどにシェア</b>${photos.length > 1 ? `<p class="note">シェアする写真を1枚選んでね</p><div class="pickpic">${photos.map((p,i) => `<button type="button" data-pic="${i}" class="${i ? '' : 'on'}" aria-pressed="${!i}" aria-label="写真${i+1}"><img src="${esc(p)}" alt=""></button>`).join('')}</div>` : '<br>'}<button class="btn small" id="sharecard">評価入りの画像</button><button class="btn small" id="sharephoto">写真だけ</button></div>` : ''}
     ${v.address ? `<p class="note">📍 <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(v.shop + ' ' + v.address)}" target="_blank" rel="noopener">${esc(v.address)}</a></p>` : ''}
     <div class="actions"><button class="btn danger" id="del">削除</button><button class="btn" id="close">お店に戻る</button><button class="btn primary" id="edit">編集</button></div></div>`;
   if (!d.open) d.showModal();
@@ -1074,9 +1104,13 @@ async function detail(v) {
     b.textContent = v.liked ? '♥ お気に入り' : '♡ お気に入りにする';
   };
   if (photos.length) {
-    $('#sharecard').onclick = async () => share([await reviewCard(v, photos[0])], caption(v));
-    $('#sharephoto').onclick = async () => share(await Promise.all(photos.map((p,i) => toFile(p, `soba-${i+1}.jpg`))), caption(v));
+    let chosen = 0;
+    const pics = d.querySelectorAll('[data-pic]');
+    pics.forEach(b => b.onclick = () => { chosen = +b.dataset.pic; pics.forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); });
+    $('#sharecard').onclick = async () => share([await reviewCard(v, photos[chosen])], caption(v));
+    $('#sharephoto').onclick = async () => share([await toFile(photos[chosen], 'soba.jpg')], caption(v));
   }
+  if ($('#reorder')) $('#reorder').onclick = () => visitForm(v);
   $('#close').onclick = () => shopPage(shopKey(v));
   $('#edit').onclick = () => visitForm(v);
   $('#del').onclick = async () => { if (!confirm('この記録を削除しますか？元に戻せません。')) return; await txAll(store => { store('visits').delete(v.id); store('photos').delete(v.id); }); d.close(); await refresh(); };

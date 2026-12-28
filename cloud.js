@@ -74,7 +74,7 @@ async function dropPhoto(uid, id, i) {
 async function pullPhotos(uid, id, count) {
   const list = [];
   for (let i = 0; i < count; i++) {
-    const blob = await (await api(`/storage/v1/object/authenticated/photos/${folder(uid, id)}/${i}.jpg`, {token: await token()})).blob();
+    const blob = await (await api(`/storage/v1/object/authenticated/photos/${folder(uid, id)}/${i}.jpg?v=${Date.now()}`, {token: await token()})).blob();
     list.push(await new Promise((ok, ng) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ng(r.error); r.readAsDataURL(blob); }));
   }
   return list;
