@@ -579,14 +579,68 @@ function locationPicker(box, onPick) {
 
 /* ---------- 行きたい店 ---------- */
 const dist = m => m < 1000 ? Math.round(m) + 'm' : (m/1000).toFixed(1) + 'km';
+/* ---------- 行きたいお店を探す(OpenStreetMap) ---------- */
+let found = {q:'', list:[], title:'', busy:false};
+// 店名ならその店を、駅名や町名ならその周りのそば屋を探す
+async function searchSoba(q) {
+  const rows = await nominatim('search', {q, countrycodes:'jp', limit:'15'});
+  const eats = rows.filter(r => ['restaurant','fast_food','cafe'].includes(r.type))
+    .map(r => ({name: r.name || r.display_name.split(',')[0], lat: +r.lat, lng: +r.lon, note: formatAddress(r.address)}));
+  const place = rows[0] && !['restaurant','fast_food','cafe'].includes(rows[0].type) ? {lat: +rows[0].lat, lng: +rows[0].lon, name: rows[0].name || q} : null;
+  if (!place) return {list: eats, title: eats.length ? `「${q}」のお店` : ''};
+  const near = await sobaAround(place, place.name);
+  const seen = new Set(near.list.map(s => norm(s.name)));
+  // 町名と同じ言葉の店(例: 神田まつや)も一緒に並べる
+  return {list: [...eats.filter(s => !seen.has(norm(s.name))), ...near.list], title: near.title};
+}
+async function sobaAround(center, from) {
+  let list = [];
+  for (const radius of [800, 2000]) { list = await findSoba(center, radius); if (list.length) break; }
+  list.sort((x,y) => meters(center, x) - meters(center, y));
+  return {list: list.slice(0, 30).map(s => ({name: s.name, lat: s.lat, lng: s.lng, note: `${from}から${dist(meters(center, s))}`})), title: `${from}の近くのそば屋`};
+}
+async function runSearch(job) {
+  if (found.busy) return;
+  found = {...found, list: [], title: '探してる…', busy: true};
+  paintFound();
+  try { const r = await job(); found = {...found, list: r.list, title: r.list.length ? r.title : '見つかりませんでした。別の言葉で試すか、食べログで探してみてください。'}; }
+  catch { found = {...found, list: [], title: '探せませんでした。電波を確認して、少し待ってからもう一度どうぞ。'}; }
+  found.busy = false;
+  paintFound();
+}
+function paintFound() {
+  const el = $('#found');
+  if (!el) return;
+  const added = new Set(wishes.map(w => norm(w.name)));
+  el.innerHTML = `${found.title ? `<p class="note">${esc(found.title)}</p>` : ''}
+    ${found.list.map((s,i) => `<div class="wish"><b>${esc(s.name)}</b>${visited(s) ? '<small>　✅ 行った</small>' : ''}<p class="note">${esc(s.note)}</p>
+      <div><button class="btn small ${added.has(norm(s.name)) ? '' : 'primary'}" data-add="${i}" ${added.has(norm(s.name)) ? 'disabled' : ''}>${added.has(norm(s.name)) ? '追加済み' : '行きたいに追加'}</button>
+      <a class="btn small" href="${mapsLink(s.name, s)}" target="_blank" rel="noopener">地図</a>
+      <a class="btn small" href="${tabelog(s.name)}" target="_blank" rel="noopener">食べログ</a></div></div>`).join('')}
+    ${found.q && !found.busy ? `<a class="btn small" href="${tabelog(found.q)}" target="_blank" rel="noopener">食べログで「${esc(found.q)}」を探す</a>` : ''}
+    ${found.list.length ? '<p class="note">お店の情報: © OpenStreetMap。載っていないお店もあります。</p>' : ''}`;
+  el.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => {
+    const s = found.list[+b.dataset.add];
+    await tx('wishes','readwrite', st => st.put({id:uid(), created:Date.now(), name:s.name, url:'', note:'', loc:{lat:s.lat, lng:s.lng}}));
+    await refresh(); toast('「行きたい」に追加したよ📍');
+  });
+}
+
 function renderWish() {
   const far = w => myPos && w.loc ? meters(myPos, w.loc) : 1e9;
-  $('#v-wish').innerHTML = `<button class="btn primary" id="neww">行きたい店を追加</button>
+  $('#v-wish').innerHTML = `<form id="wsearch" class="addfriend"><input name="q" type="search" enterkeyhint="search" placeholder="店名・駅名・町名で探す" value="${esc(found.q)}" required><button class="btn primary small">検索</button></form>
+    <button class="btn small" id="wnear">📍 現在地の近くを探す</button>
+    <div id="found"></div>
+    <h3>行きたいリスト</h3>
+    <button class="btn" id="neww">自分で入力して追加</button>
     ${[...wishes].sort((a,b) => (far(a) - far(b)) || b.created - a.created).map(w => `<div class="wish"><b>${esc(w.name)}</b>${far(w) < 1e9 ? `<small>　現在地から${dist(far(w))}</small>` : ''}${w.note ? `<p>${esc(w.note)}</p>` : ''}
       <div>${safeUrl(w.url) ? `<a class="btn small" href="${esc(w.url)}" target="_blank" rel="noopener">リンク</a>` : ''}
       <a class="btn small" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(w.name)}" target="_blank" rel="noopener">地図アプリで探す</a>
       <button class="btn small" data-go="${esc(w.id)}">行った</button><button class="btn small" data-ed="${esc(w.id)}">編集</button></div></div>`).join('') || '<p class="empty">インスタなどで気になった店を、リンクと一緒に残せます。</p>'}`;
   $('#neww').onclick = () => wishForm();
+  $('#wsearch').onsubmit = e => { e.preventDefault(); const q = e.target.q.value.trim(); if (!q) return; e.target.q.blur(); found.q = q; runSearch(() => searchSoba(q)); };
+  $('#wnear').onclick = () => runSearch(async () => { found.q = ''; myPos = await getPos(); return sobaAround(myPos, '現在地'); });
+  paintFound();
   document.querySelectorAll('#v-wish [data-go]').forEach(b => b.onclick = () => visitForm(null, wishes.find(w => w.id === b.dataset.go)));
   document.querySelectorAll('#v-wish [data-ed]').forEach(b => b.onclick = () => wishForm(wishes.find(w => w.id === b.dataset.ed)));
 }
