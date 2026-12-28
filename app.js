@@ -97,6 +97,8 @@ const bar = (p) => {
 
 function renderHud() {
   const p = progress(visits);
+  const askPic = $('#ask img'), askSrc = galFile(p.stage, 'ask.png');
+  if (askPic.getAttribute('src') !== askSrc) askPic.src = askSrc;
   $('#hud').innerHTML = `<img class="logo" src="logo.png" alt="そばっしょ！"><button id="galbtn" class="${view === 'gal' ? 'on' : ''}" aria-label="相棒を見る">${gal(p.stage, p.branch, 50, true)}</button>
     <div class="grow"><b>Lv.${p.level}</b> ${esc(galName(p))}${bar(p)}</div><div class="pill">${p.xp} XP</div>`;
   $('#galbtn').onclick = () => show('gal');
@@ -405,7 +407,7 @@ function arrange(list, center) {
 async function askGal(useMap) {
   if (!map) return toast('地図を読み込めていないので、探せません。');
   const b = $('#ask');
-  b.disabled = true; b.textContent = '探してる…';
+  b.disabled = true;
   loading(true);
   try {
     let center, from = '現在地';
@@ -425,7 +427,7 @@ async function askGal(useMap) {
     arrange(found, center);
     suggest(found, 0, center, from);
   } catch { toast('お店を探せませんでした。電波を確認して、少し待ってからもう一度どうぞ。'); }
-  finally { loading(false); b.disabled = false; b.textContent = 'ギャルに聞く'; }
+  finally { loading(false); b.disabled = false; }
 }
 
 const pick = a => a[Math.floor(Math.random()*a.length)];
@@ -1033,40 +1035,64 @@ async function shopPage(key) {
 /* ---------- Instagram などへのシェア ---------- */
 // 住所や場所の情報は入れない。文章は貼り付けられるようにコピーしておく
 const scoreLine = v => !v.scores ? '' : [...AXES.map(([k,n]) => `${axisName(v,k,n)} ${v.scores[k]}`), ...(v.side != null ? [`天ぷら・一品 ${v.side}`] : [])].join(' / ');
-const caption = v => [`${v.label}${v.scores ? ` ★${average(v).toFixed(1)}` : ''}`, v.menu, scoreLine(v), v.memo, '#そばっしょ #蕎麦 #そば活'].filter(Boolean).join('\n');
+// 点数をもとにしたギャルの紹介コメント
+function galReview(v) {
+  if (!v.scores) return `${v.label}行ってきたって！そばの写真まじ映えてね？📸✨`;
+  const total = average(v), rows = AXES.map(([k,n]) => [axisName(v,k,n), v.scores[k]]).sort((a,b) => b[1] - a[1]);
+  const [best, worst] = [rows[0], rows.at(-1)];
+  return [total >= 9 ? '優勝すぎて無理！！神の一杯きた🏆' : total >= 8 ? 'これガチでアリ！超おすすめ💕' : total >= 6.5 ? 'なかなかイケてる系じゃん✨' : total >= 5 ? 'ふつうにおいしい系かな〜🤔' : total >= 3 ? 'うーん、今回はビミョかも🥲' : 'まじ無理だったっぽい…ぴえん🥺',
+    best[1] >= 7 ? `とくに${best[0]}が${best[1]}点とかヤバくない！？` : '',
+    worst[1] <= 4 ? `${worst[0]}は${worst[1]}点でちょい惜しみ💦` : ''].filter(Boolean).join('');
+}
+// 幅に合わせて文字を折り返す(絵文字は途中で切らない)
+function wrapText(g, text, width) {
+  const lines = [];
+  let line = '';
+  for (const ch of text.replace(/\s+/g, ' ')) {
+    if (line && g.measureText(line + ch).width > width) { lines.push(line); line = ''; }
+    line += ch;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+const caption = v => [`${v.label}${v.scores ? ` ★${average(v).toFixed(1)}` : ''}`, v.menu, scoreLine(v), `ギャル「${galReview(v)}」`, v.memo, '#そばっしょ #蕎麦 #そば活'].filter(Boolean).join('\n');
 const loadImage = src => new Promise((ok, ng) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ng; i.src = src; });
 const toFile = async (url, name) => new File([await (await fetch(url)).blob()], name, {type:'image/jpeg'});
 
-// 選んだ写真に、店名・点数の内訳・ひとことを入れた 1080×1350 の画像
+// 選んだ写真に、店名・点数の内訳と、ギャルが紹介する吹き出しを入れた 1080×1350 の画像
 async function reviewCard(v, photo) {
   const c = document.createElement('canvas'); c.width = 1080; c.height = 1350;
   const g = c.getContext('2d'), img = await loadImage(photo);
+  const face = await loadImage(galFile(progress(visits).stage, 'ask.png')).catch(() => null);
+  const rows = v.scores ? AXES.map(([key,n]) => [axisName(v,key,n), v.scores[key]]) : [];
+  if (v.scores && v.side != null) rows.push(['天ぷら・一品', v.side]);
+  const photoH = rows.length ? 560 : 720, shift = photoH - 640;
+  const top = 880 + shift + (rows.length ? Math.ceil(rows.length/2) * 50 : 15);  // 吹き出しの上端
   g.fillStyle = '#710f0d'; g.fillRect(0,0,1080,1350);
-  const k = Math.max(1080 / img.width, 720 / img.height), w = 1080 / k, h = 720 / k;
-  g.drawImage(img, (img.width-w)/2, (img.height-h)/2, w, h, 0, 0, 1080, 720);
-  g.fillStyle = '#fff'; g.font = 'bold 58px sans-serif'; g.fillText(v.label, 60, 800, v.scores ? 720 : 960);
-  if (v.scores) { g.fillStyle = '#f7be3c'; g.font = 'bold 76px sans-serif'; g.textAlign = 'right'; g.fillText(`★${average(v).toFixed(1)}`, 1020, 806); g.textAlign = 'left'; }
-  g.fillStyle = '#ffe3a0'; g.font = '36px sans-serif'; g.fillText([jpDate(v.date), v.menu].filter(Boolean).join('・'), 60, 856, 960);
-  let y = 925;
-  if (v.scores) {
-    const rows = AXES.map(([key,n]) => [axisName(v,key,n), v.scores[key]]);
-    if (v.side != null) rows.push(['天ぷら・一品', v.side]);
-    rows.forEach(([name, val], i) => {
-      const x = i % 2 ? 570 : 60, ry = 920 + Math.floor(i/2) * 58;
-      g.fillStyle = '#fff'; g.font = '32px sans-serif'; g.fillText(name, x, ry, 190);
-      g.fillStyle = '#ffffff33'; g.fillRect(x+205, ry-22, 180, 18);
-      g.fillStyle = '#f7be3c'; g.fillRect(x+205, ry-22, 18*val, 18);
-      g.font = 'bold 36px sans-serif'; g.textAlign = 'right'; g.fillText(val, x+450, ry); g.textAlign = 'left';
-    });
-    y = 920 + Math.ceil(rows.length/2) * 58 + 12;
-  }
-  g.fillStyle = '#fff'; g.font = '36px sans-serif';
-  let line = '';
-  for (const ch of (v.memo || '').replace(/\s+/g, ' ')) {
-    if (g.measureText(line + ch).width > 960) { if (y + 48 > 1215) { line = line.slice(0,-1) + '…'; break; } g.fillText(line, 60, y); line = ''; y += 48; }
-    line += ch;
-  }
-  g.fillText(line, 60, y);
+  const k = Math.max(1080 / img.width, photoH / img.height), w = 1080 / k, h = photoH / k;
+  g.drawImage(img, (img.width-w)/2, (img.height-h)/2, w, h, 0, 0, 1080, photoH);
+  g.fillStyle = '#fff'; g.font = 'bold 56px sans-serif'; g.fillText(v.label, 60, 718 + shift, v.scores ? 720 : 960);
+  if (v.scores) { g.fillStyle = '#f7be3c'; g.font = 'bold 76px sans-serif'; g.textAlign = 'right'; g.fillText(`★${average(v).toFixed(1)}`, 1020, 724 + shift); g.textAlign = 'left'; }
+  g.fillStyle = '#ffe3a0'; g.font = '34px sans-serif'; g.fillText([jpDate(v.date), v.menu].filter(Boolean).join('・'), 60, 768 + shift, 960);
+  rows.forEach(([name, val], i) => {
+    const x = i % 2 ? 570 : 60, y = 830 + shift + Math.floor(i/2) * 50;
+    g.fillStyle = '#fff'; g.font = '30px sans-serif'; g.fillText(name, x, y, 190);
+    g.fillStyle = '#ffffff33'; g.fillRect(x+205, y-20, 180, 16);
+    g.fillStyle = '#f7be3c'; g.fillRect(x+205, y-20, 18*val, 16);
+    g.font = 'bold 34px sans-serif'; g.textAlign = 'right'; g.fillText(val, x+450, y); g.textAlign = 'left';
+  });
+  const bottom = 1228, height = bottom - top;
+  if (face) g.drawImage(face, 30, top + (height-210)/2, 210, 210);
+  g.fillStyle = '#fffaf0';
+  g.beginPath(); g.roundRect(268, top, 772, height, 34); g.fill();
+  g.beginPath(); g.moveTo(270, top + height/2 - 24); g.lineTo(232, top + height/2); g.lineTo(270, top + height/2 + 24); g.fill();
+  g.font = '30px sans-serif';
+  const talk = wrapText(g, galReview(v), 710).map(t => [t, '#2b1a14']);
+  const memo = v.memo ? wrapText(g, `「${v.memo}」だって！`, 710).map(t => [t, '#8a160f']) : [];
+  const max = Math.max(1, Math.floor((height - 24) / 40)), lines = [...talk, ...memo];
+  if (lines.length > max) { lines.length = max; lines[max-1] = [lines[max-1][0].slice(0,-1) + '…', lines[max-1][1]]; }
+  const first = top + (height - lines.length * 40) / 2 + 30;
+  lines.forEach(([t, color], i) => { g.fillStyle = color; g.fillText(t, 300, first + i * 40); });
   if (userName()) { g.fillStyle = '#ffe3a0'; g.font = 'bold 36px sans-serif'; g.fillText(`by ${userName()}`, 60, 1300, 660); }
   const logo = $('.logo');
   if (logo?.complete && logo.naturalWidth) g.drawImage(logo, 750, 1230, 290, 290*logo.naturalHeight/logo.naturalWidth);
