@@ -324,3 +324,8 @@ input[type=range],input[type=checkbox]{accent-color:var(--red)}
 .wishpic img{width:100%;height:100%;object-fit:cover}
 /* 入力のあとに画面全体がずれて、上の見出しが隠れないようにする */
 html,body{overflow:hidden;overflow:clip}
+
+/* ざるそばアイコン */
+.wishpic img.sobaicon{width:88%;height:88%;object-fit:contain}
+.icons span img{width:30px;height:30px}
+.iconpin img{width:30px;height:30px;vertical-align:middle}

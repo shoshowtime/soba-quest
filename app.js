@@ -102,7 +102,8 @@ function renderHud() {
   $('#galbtn').onclick = () => show('gal');
 }
 
-const PIN_ICONS = ['⭐','❤️','🍜','🍤','🍶','🚩'];
+const PIN_ICONS = ['soba','❤️','🍜','🍤','🍶','🚩']; // soba は利用者のざるそばアイコン(前の ⭐ もこれになる)
+const iconHtml = i => i === 'soba' ? '<img class="sobaicon" src="soba-icon.png" alt="そば">' : i;
 const iconOf = w => PIN_ICONS.includes(w.icon) ? w.icon : PIN_ICONS[0];
 
 // 店ごとにまとめて、点数は全部の記録の平均
@@ -129,7 +130,7 @@ function pins() {
     markers.set(r.key, L.marker([r.loc.lat, r.loc.lng], {icon, zIndexOffset:500}).bindPopup(el).addTo(layer));
   });
   wishes.filter(w => w.loc).forEach(w => {
-    const icon = L.divIcon({className:'', html:`<div class="iconpin">${iconOf(w)}</div>`, iconSize:[36,42], iconAnchor:[18,42], popupAnchor:[0,-40]});
+    const icon = L.divIcon({className:'', html:`<div class="iconpin">${iconHtml(iconOf(w))}</div>`, iconSize:[36,42], iconAnchor:[18,42], popupAnchor:[0,-40]});
     const el = document.createElement('div');
     el.innerHTML = `<b>${esc(w.name)}</b><br>行きたい店${w.note ? `<br>${esc(w.note)}` : ''}<br><button class="btn small">編集</button> <a class="btn small" href="${mapsLink(w.name, w.loc)}" target="_blank" rel="noopener">道順</a>${safeUrl(w.url) ? ` <a class="btn small" href="${esc(w.url)}" target="_blank" rel="noopener">リンク</a>` : ''}`;
     el.querySelector('button').onclick = () => wishForm(w);
@@ -635,7 +636,7 @@ const wishImage = w => /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$|^https:\/\/[^"
 const placeLink = w => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(w.address ? `${w.name} ${w.address}` : w.loc ? `${w.name} ${w.loc.lat},${w.loc.lng}` : w.name)}`;
 function wishCard(w, m) {
   const site = safeUrl(w.url), img = wishImage(w);
-  return `<div class="wish wishrow"><a class="wishpic" href="${esc(site || placeLink(w))}" target="_blank" rel="noopener" aria-label="${esc(w.name)}を開く">${img ? `<img src="${esc(img)}" alt="" data-icon="${iconOf(w)}" referrerpolicy="no-referrer">` : iconOf(w)}</a>
+  return `<div class="wish wishrow"><a class="wishpic" href="${esc(site || placeLink(w))}" target="_blank" rel="noopener" aria-label="${esc(w.name)}を開く">${img ? `<img src="${esc(img)}" alt="" data-icon="${iconOf(w)}" referrerpolicy="no-referrer">` : iconHtml(iconOf(w))}</a>
     <div class="grow"><b>${esc(w.name)}</b>${m < 1e9 ? `<small>現在地から${dist(m)}</small>` : ''}${w.note ? `<p>${esc(w.note)}</p>` : ''}
     <div>${site ? `<a class="btn small" href="${esc(site)}" target="_blank" rel="noopener">お店のリンク</a>` : ''}
     <a class="btn small" href="${esc(placeLink(w))}" target="_blank" rel="noopener">Googleマップ</a>
@@ -651,7 +652,7 @@ function renderWish() {
     <h3>行きたいリスト</h3>
     <button class="btn" id="neww">自分で入力して追加</button>
     ${[...wishes].sort((a,b) => (far(a) - far(b)) || b.created - a.created).map(w => wishCard(w, far(w))).join('') || '<p class="empty">インスタなどで気になった店を、リンクと一緒に残せます。</p>'}`;
-  document.querySelectorAll('#v-wish .wishpic img').forEach(img => img.onerror = () => img.replaceWith(img.dataset.icon));
+  document.querySelectorAll('#v-wish .wishpic img[data-icon]').forEach(img => img.onerror = () => { img.outerHTML = iconHtml(img.dataset.icon); });
   $('#neww').onclick = () => wishForm();
   $('#wsearch').onsubmit = e => { e.preventDefault(); const q = e.target.q.value.trim(); if (!q) return; e.target.q.blur(); found.q = q; runSearch(() => searchSoba(q)); };
   $('#wnear').onclick = () => runSearch(async () => { found.q = ''; myPos = await getPos(); return sobaAround(myPos, '現在地'); });
@@ -665,7 +666,7 @@ function wishForm(w, preset={}) {
   let loc = cur.loc;
   d.innerHTML = `<form><h2>行きたい店</h2>
     <label>店名<input name="name" required value="${esc(cur.name)}"></label>
-    <div class="icons">${PIN_ICONS.map(i => `<label><input type="radio" name="icon" value="${i}" ${i === iconOf(cur) ? 'checked' : ''}><span>${i}</span></label>`).join('')}</div>
+    <div class="icons">${PIN_ICONS.map(i => `<label><input type="radio" name="icon" value="${i}" ${i === iconOf(cur) ? 'checked' : ''}><span>${iconHtml(i)}</span></label>`).join('')}</div>
     <label>リンク(インスタなど)<input name="url" type="url" inputmode="url" value="${esc(cur.url)}" placeholder="https://"></label>
     <label>メモ<textarea name="note">${esc(cur.note)}</textarea></label>
     <label>写真(一覧の左に出ます。Google マップやお店のサイトのスクショもOK)<input type="file" id="wphoto" accept="image/*"></label>
