@@ -3,26 +3,50 @@ const AXES = [['aroma','香り'],['taste','味わい'],['tsuyu','つゆ'],['mood
 const TYPES = ['せいろ・もり','十割','二八','田舎','更科','天せいろ','鴨せいろ','かけ・温そば','ご当地そば','その他'];
 const SPECIAL_IDEAS = ['オリジナリティ','のどごし','そば湯','接客','また行きたい','薬味'];
 const axisName = (v, k, n) => k === 'special' ? v.special || n : n;
-const REGIONS = {jp:'日本', us:'アメリカ', home:'自宅'};
 const STAGES = [
-  {xp:0,    name:'見習いそばギャル'},
-  {xp:120,  name:'のれんギャル'},
-  {xp:350,  name:'手繰りギャル'},
-  {xp:700,  name:'そば湯ギャル'},
-  {xp:1100, name:'そば通ギャル'},
-  {xp:1800, name:'そば姫'},
+  {xp:0, name:'見習いギャル'},
+  {xp:60, name:'オタギャル'},
+  {xp:150, name:'JKギャル'},
+  {xp:280, name:'イケイケギャル'},
+  {xp:430, name:'黒ギャル'},
+  {xp:620, name:'そば巡りギャル'},
+  {xp:850, name:'そば職人ギャル'},
+  {xp:1130, name:'そばマスターギャル'},
+  {xp:1470, name:'そばギャルクイーン'},
+  {xp:1900, name:'そばギャル姫'},
 ];
 const BRANCHES = {craft:'職人ギャル', travel:'旅ギャル', side:'そば前ギャル'};
 const STAMP_METERS = 150, STAMP_ACCURACY = 100;
 
 const norm = s => (s||'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
-const shopKey = v => v.region + '|' + norm(v.shop);
-const average = v => Math.round(AXES.reduce((a,[k]) => a + v.scores[k], 0) / AXES.length * 10) / 10;
+const baseKey = v => norm(v.shop) + '|' + norm(v.branch);
+const shopKey = v => v.place ?? baseKey(v);
+const average = v => !v.scores ? null : Math.round(AXES.reduce((a,[k]) => a + v.scores[k], 0) / AXES.length * 10) / 10;
 
 function meters(a, b) {
   const r = Math.PI/180, dLat = (b.lat-a.lat)*r, dLng = (b.lng-a.lng)*r;
   const h = Math.sin(dLat/2)**2 + Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLng/2)**2;
   return 12742000 * Math.asin(Math.sqrt(h));
+}
+
+// 同じ名前でも150m以上離れていれば別のお店(チェーンの支店)。場所のない記録は最初のお店にまとめる
+function assignPlaces(visits) {
+  const groups = new Map();
+  for (const v of [...visits].sort((a,b) => a.created - b.created)) {
+    const g = groups.get(baseKey(v)) || {spots: [], list: []};
+    if (v.loc) {
+      let i = g.spots.findIndex(s => meters(s, v.loc) <= STAMP_METERS);
+      if (i < 0) i = g.spots.push(v.loc) - 1;
+      v.place = `${baseKey(v)}#${i}`;
+    } else v.place = `${baseKey(v)}#0`;
+    g.list.push(v); groups.set(baseKey(v), g);
+  }
+  for (const g of groups.values()) for (const v of g.list) {
+    const i = +v.place.split('#').pop();
+    const hint = g.spots.length > 1 && !v.branch ? g.list.find(x => x.place === v.place && x.area)?.area || `${i+1}か所目` : '';
+    v.label = v.branch ? `${v.shop} ${v.branch}` : hint ? `${v.shop}(${hint})` : v.shop;
+  }
+  return visits;
 }
 
 // 同じ日の同じ店は1回だけ。写真のない記録は経験値なし。
@@ -44,7 +68,7 @@ function progress(visits) {
   }
   let stage = 0;
   STAGES.forEach((s,i) => { if (xp >= s.xp) stage = i; });
-  return {xp, xpOf, stage, level: Math.floor(xp/50)+1, next: STAGES[stage+1] || null, branch: branchOf(visits)};
+  return {xp, xpOf, stage, level: stage+1, next: STAGES[stage+1] || null, branch: branchOf(visits)};
 }
 
 // 最終形に近づくと、食べ方で系統が分かれる
@@ -68,13 +92,13 @@ function inPeriod(visits, period, year) {
 function ranking(visits) {
   const m = new Map();
   for (const v of visits) {
-    const k = shopKey(v), r = m.get(k) || {shop: v.shop, days: new Set(), sum: 0, n: 0};
-    r.days.add(v.date); r.sum += average(v); r.n++; m.set(k, r);
+    const k = shopKey(v), r = m.get(k) || {shop: v.label || v.shop, days: new Set(), sum: 0, n: 0};
+    r.days.add(v.date); if (v.scores) { r.sum += average(v); r.n++; } m.set(k, r);
   }
   return [...m.values()]
-    .map(r => ({shop: r.shop, count: r.days.size, avg: Math.round(r.sum/r.n*10)/10}))
-    .sort((a,b) => b.count - a.count || b.avg - a.avg)
+    .map(r => ({shop: r.shop, count: r.days.size, avg: r.n ? Math.round(r.sum/r.n*10)/10 : null}))
+    .sort((a,b) => b.count - a.count || (b.avg ?? 0) - (a.avg ?? 0))
     .slice(0, 10);
 }
 
-if (typeof module !== 'undefined') module.exports = {progress, ranking, inPeriod, meters, average};
+if (typeof module !== 'undefined') module.exports = {assignPlaces, progress, ranking, inPeriod, meters, average};
