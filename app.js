@@ -1039,15 +1039,6 @@ async function shopPage(key) {
 const scoreLine = v => !v.scores ? '' : [...AXES.map(([k,n]) => `${axisName(v,k,n)} ${v.scores[k]}`), ...(v.side != null ? [`天ぷら・一品 ${v.side}`] : [])].join(' / ');
 // 総合点に合わせた表情(8点以上は笑顔、5点未満はツン顔)
 const galMood = v => !v.scores ? 'normal' : average(v) >= 8 ? 'high' : average(v) < 5 ? 'low' : 'normal';
-// 点数をもとにしたギャルの紹介コメント
-function galReview(v) {
-  if (!v.scores) return `${v.label}行ってきたって！そばの写真まじ映えてね？📸✨`;
-  const total = average(v), rows = AXES.map(([k,n]) => [axisName(v,k,n), v.scores[k]]).sort((a,b) => b[1] - a[1]);
-  const [best, worst] = [rows[0], rows.at(-1)];
-  return [total >= 9 ? '優勝すぎて無理！！神の一杯きた🏆' : total >= 8 ? 'これガチでアリ！超おすすめ💕' : total >= 6.5 ? 'なかなかイケてる系じゃん✨' : total >= 5 ? 'ふつうにおいしい系かな〜🤔' : total >= 3 ? 'うーん、今回はビミョかも🥲' : 'まじ無理だったっぽい…ぴえん🥺',
-    best[1] >= 7 ? `とくに${best[0]}が${best[1]}点とかヤバくない！？` : '',
-    worst[1] <= 4 ? `${worst[0]}は${worst[1]}点でちょい惜しみ💦` : ''].filter(Boolean).join('');
-}
 // 幅に合わせて文字を折り返す(絵文字は途中で切らない)
 function wrapText(g, text, width) {
   const lines = [];
@@ -1059,7 +1050,7 @@ function wrapText(g, text, width) {
   if (line) lines.push(line);
   return lines;
 }
-const caption = v => [`${v.label}${v.scores ? ` ★${average(v).toFixed(1)}` : ''}`, v.menu, scoreLine(v), `ギャル「${galReview(v)}」`, v.memo, '#そばっしょ #蕎麦 #そば活'].filter(Boolean).join('\n');
+const caption = v => [`${v.label}${v.scores ? ` ★${average(v).toFixed(1)}` : ''}`, v.menu, scoreLine(v), v.memo, '#そばっしょ #蕎麦 #そば活'].filter(Boolean).join('\n');
 const loadImage = src => new Promise((ok, ng) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ng; i.src = src; });
 const toFile = async (url, name) => new File([await (await fetch(url)).blob()], name, {type:'image/jpeg'});
 
@@ -1086,18 +1077,26 @@ async function reviewCard(v, photo) {
     g.fillStyle = '#f7be3c'; g.fillRect(x+205, y-20, 18*val, 16);
     g.font = 'bold 40px sans-serif'; g.textAlign = 'right'; g.fillText(val, x+450, y); g.textAlign = 'left';
   });
-  const bottom = 1228, height = bottom - top;
-  if (face) g.drawImage(face, 18, top + (height-224)/2, 224, 224);
-  g.fillStyle = '#fffaf0';
-  g.beginPath(); g.roundRect(268, top, 772, height, 34); g.fill();
-  g.beginPath(); g.moveTo(270, top + height/2 - 24); g.lineTo(232, top + height/2); g.lineTo(270, top + height/2 + 24); g.fill();
-  g.font = '36px sans-serif';
-  const talk = wrapText(g, galReview(v), 710).map(t => [t, '#2b1a14']);
-  const memo = v.memo ? wrapText(g, `「${v.memo}」だって！`, 710).map(t => [t, '#8a160f']) : [];
-  const max = Math.max(1, Math.floor((height - 24) / 47)), lines = [...talk, ...memo];
-  if (lines.length > max) { lines.length = max; lines[max-1] = [lines[max-1][0].slice(0,-1) + '…', lines[max-1][1]]; }
-  const first = top + (height - lines.length * 47) / 2 + 36;
-  lines.forEach(([t, color], i) => { g.fillStyle = color; g.fillText(t, 300, first + i * 47); });
+  // 吹き出しには、書いたレビューをそのまま出す。レビューがなければ顔だけ
+  const bottom = 1228, height = bottom - top, memo = (v.memo || '').trim();
+  if (face) g.drawImage(face, memo ? 18 : 428, top + (height-224)/2, 224, 224);
+  if (memo) {
+    g.fillStyle = '#fffaf0';
+    g.beginPath(); g.roundRect(268, top, 772, height, 34); g.fill();
+    g.beginPath(); g.moveTo(270, top + height/2 - 24); g.lineTo(232, top + height/2); g.lineTo(270, top + height/2 + 24); g.fill();
+    // 長いレビューは文字を小さくして、なるべく全部入れる
+    let size, step, max, lines;
+    for (size of [40, 34, 29, 25]) {
+      g.font = `${size}px sans-serif`;
+      step = Math.round(size * 1.3); max = Math.max(1, Math.floor((height - 24) / step));
+      lines = wrapText(g, memo, 710);
+      if (lines.length <= max) break;
+    }
+    if (lines.length > max) { lines.length = max; lines[max-1] = lines[max-1].slice(0,-1) + '…'; }
+    const first = top + (height - lines.length * step) / 2 + size;
+    g.fillStyle = '#2b1a14';
+    lines.forEach((t, i) => g.fillText(t, 300, first + i * step));
+  }
   if (userName()) { g.fillStyle = '#ffe3a0'; g.font = 'bold 36px sans-serif'; g.fillText(`by ${userName()}`, 60, 1300, 660); }
   const logo = $('.logo');
   if (logo?.complete && logo.naturalWidth) g.drawImage(logo, 750, 1230, 290, 290*logo.naturalHeight/logo.naturalWidth);
