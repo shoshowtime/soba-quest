@@ -195,7 +195,7 @@ const loginError = e => e.code === 'invalid_credentials' || /invalid login/i.tes
 function accountForm() {
   const d = $('#dlg'), s = session();
   d.oncancel = null;
-  d.innerHTML = `<form id="acc"><h2>アカウント</h2>
+  d.innerHTML = `<form id="acc">${xClose('accclose')}<h2>アカウント</h2>
     <label>ユーザーネーム<input name="username" maxlength="20" value="${esc(userName())}" placeholder="ギャルに呼んでほしい名前" autocomplete="nickname"></label>
     ${s ? `<p class="note">${esc(s.email)} でログイン中</p><button type="button" class="btn" id="now">今すぐ保存する</button><button type="button" class="btn" id="out">ログアウト</button>`
       : `<p class="note">ログインすると、記録と写真がクラウドにも保存されます。見られるのは自分だけです。</p>
@@ -203,7 +203,7 @@ function accountForm() {
     <label>パスワード<input name="password" type="password" autocomplete="current-password"></label>
     <button type="button" class="btn" id="reset">パスワードを忘れた・決め直す</button>`}
     <p class="note" id="accmsg" role="alert"></p>
-    <div class="actions"><button type="button" class="btn" id="accclose">閉じる</button><button class="btn primary">${s ? '名前を保存' : '保存・ログイン'}</button></div></form>`;
+    <div class="actions"><button class="btn primary">${s ? '名前を保存' : '保存・ログイン'}</button></div></form>`;
   const f = $('#acc'), msg = t => { $('#accmsg').textContent = t; };
   const done = async () => { d.close(); $('#v-friends').innerHTML = ''; await refresh(); };
   $('#accclose').onclick = done;

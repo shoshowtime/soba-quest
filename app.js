@@ -144,9 +144,8 @@ function pins() {
 function scoreList() {
   const d = $('#dlg'), list = shopList().sort((a,b) => (parseFloat(b.score) || 0) - (parseFloat(a.score) || 0) || b.n - a.n);
   const dist = r => myPos && r.loc ? meters(myPos, r.loc) : null;
-  d.innerHTML = `<div><h2>行ったお店(点数が高い順)</h2>
-    ${list.map((r,i) => { const m = dist(r); return `<button class="place scored" data-i="${i}"><em>${r.score}</em><span><b>${esc(r.shop)}</b><small>${r.n}回${m != null ? `・現在地から${m < 1000 ? Math.round(m) + 'm' : (m/1000).toFixed(1) + 'km'}` : ''}${r.loc ? '' : '・場所の登録なし'}</small></span></button>`; }).join('') || '<p class="empty">まだ記録がありません。</p>'}
-    <div class="actions"><button class="btn" id="close">閉じる</button></div></div>`;
+  d.innerHTML = `<div>${xClose('close')}<h2>行ったお店(点数が高い順)</h2>
+    ${list.map((r,i) => { const m = dist(r); return `<button class="place scored" data-i="${i}"><em>${r.score}</em><span><b>${esc(r.shop)}</b><small>${r.n}回${m != null ? `・現在地から${m < 1000 ? Math.round(m) + 'm' : (m/1000).toFixed(1) + 'km'}` : ''}${r.loc ? '' : '・場所の登録なし'}</small></span></button>`; }).join('') || '<p class="empty">まだ記録がありません。</p>'}</div>`;
   d.showModal(); d.scrollTop = 0; d.oncancel = null;
   $('#close').onclick = () => d.close();
   d.querySelectorAll('.scored').forEach(b => b.onclick = () => {
@@ -312,6 +311,9 @@ function renderGal() {
 
 const PERIODS = {all:'総合', year:'年間', h1:'上半期', h2:'下半期'};
 let rankBy = 'count';
+const xClose = id => `<div class="xbar"><button type="button" class="xclose" id="${id}" aria-label="閉じる">✕</button></div>`;
+// 住所(なければ座標)を押すと Google マップが開く
+const addressLink = (shop, address, loc) => !address && !loc ? '' : `<a class="addr" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address ? `${shop} ${address}` : `${loc.lat},${loc.lng}`)}" target="_blank" rel="noopener">📍 ${esc(address || 'Google Mapsで見る')}</a>`;
 const openYears = new Set();
 // 年ごとに、月別の全記録を見返せる
 function archive() {
@@ -683,13 +685,13 @@ function renderWish() {
 function wishForm(w, preset={}) {
   const d = $('#dlg'), cur = w || {name:'', url:'', note:'', loc:null, ...preset};
   let loc = cur.loc;
-  d.innerHTML = `<form><h2>行きたい店</h2>
+  d.innerHTML = `<form>${xClose('cancel')}<h2>行きたい店</h2>
     <label>店名<input name="name" required value="${esc(cur.name)}"></label>
     <p class="note">地図のピンのアイコン</p><div class="icons">${PIN_ICONS.map(i => `<label><input type="radio" name="icon" value="${i}" ${i === iconOf(cur) ? 'checked' : ''}><span>${iconHtml(i)}</span></label>`).join('')}</div>
     <label>リンク(インスタなど)<input name="url" type="url" inputmode="url" value="${esc(cur.url)}" placeholder="https://"></label>
     <label>メモ<textarea name="note">${esc(cur.note)}</textarea></label>
     <p class="note">地図をタップすると、店の場所にピンを置けます(任意)。</p><div id="pick"></div>
-    <div class="actions">${w ? '<button type="button" class="btn danger" id="del">削除</button>' : ''}<button type="button" class="btn" id="cancel">閉じる</button><button class="btn primary">保存</button></div></form>`;
+    <div class="actions">${w ? '<button type="button" class="btn danger" id="del">削除</button>' : ''}<button class="btn primary">保存</button></div></form>`;
   d.showModal();
   let pm;
   if (window.L) {
@@ -749,7 +751,7 @@ async function visitForm(v, wish, again, draft) {
     <label>住所<input name="address" value="${esc(cur.address || '')}" placeholder="ロケーションで自動入力"></label>
     <label>エリア<input name="area" value="${esc(cur.area)}" placeholder="例: 神田"></label>
     <label>そばの種類<select name="type">${TYPES.map(t => `<option ${t===cur.type?'selected':''}>${t}</option>`).join('')}</select></label>`;
-  d.innerHTML = `<form><h2>${v ? '記録を編集' : again ? `また来た！ ${visitsOf(shopKey(again)).length + 1}回目` : 'そばを記録'}</h2>
+  d.innerHTML = `<form>${xClose('cancel')}<h2>${v ? '記録を編集' : again ? `また来た！ ${visitsOf(shopKey(again)).length + 1}回目` : 'そばを記録'}</h2>
     ${again ? `<p class="note"><b>${esc(again.label)}</b></p>` : ''}
     <div id="draftbar" class="chips" hidden></div><div id="nearby" class="chips" hidden></div>
     <p class="note" id="revisit" hidden></p>
@@ -774,7 +776,7 @@ async function visitForm(v, wish, again, draft) {
     <label class="check"><input type="checkbox" name="liked" ${cur.liked ? 'checked' : ''}>♥ お気に入りにする</label>
     <label class="check"><input type="checkbox" name="mata" ${cur.mata ? 'checked' : ''}>🔁 また食べたい</label></div>
     <label>公開設定<select name="visibility"><option value="private" ${cur.visibility==='private'?'selected':''}>自分だけ</option><option value="public" ${cur.visibility==='public'?'selected':''}>フレンドに見せる</option></select></label>
-    <div class="actions"><button type="button" class="btn" id="cancel">閉じる</button><button class="btn primary" id="save">保存</button></div></form>`;
+    <div class="actions"><button class="btn primary" id="save">保存</button></div></form>`;
   if (!d.open) d.showModal();
   d.scrollTop = 0;
   const form = $('form', d);
@@ -1004,7 +1006,7 @@ async function shopPage(key) {
   const last = list.at(-1), rated = list.filter(v => v.scores);
   const menus = new Map();
   list.filter(v => v.menu).forEach(v => { const m = menus.get(v.menu) || {n:0, sum:0, rated:0}; m.n++; if (v.scores) { m.sum += average(v); m.rated++; } menus.set(v.menu, m); });
-  d.innerHTML = `<div><div class="review-head"><div><h2>${esc(r.shop)}</h2><p class="note">訪問 ${list.length}回${r.address ? '<br>📍 ' + esc(r.address) : ''}</p></div><div class="bigscore">★${r.score}</div></div>
+  d.innerHTML = `<div>${xClose('close')}<div class="review-head"><div><h2>${esc(r.shop)}</h2><p class="note">訪問 ${list.length}回</p>${addressLink(r.shop, r.address, r.loc)}</div><div class="bigscore">★${r.score}</div></div>
     <button class="btn primary again" id="again">📸 また来た！(写真で記録)</button>
     <a class="btn small" href="${tabelog(`${r.latest.shop} ${r.latest.branch || ''}`.trim())}" target="_blank" rel="noopener">食べログで見る</a>
     <button class="btn small" id="recommend">💌 おすすめを送る</button>
@@ -1016,8 +1018,7 @@ async function shopPage(key) {
     ${list.map((v,i) => `<div class="visit"><div class="visit-head"><b>${i+1}回目</b><span>${jpDate(v.date)}</span><strong>${stars(v)}</strong></div>
       ${pics.get(v.id).length ? `<div class="thumbs">${pics.get(v.id).map(p => `<img src="${esc(p)}" alt="">`).join('')}</div>` : ''}
       ${v.menu ? `<p class="note">${esc(v.menu)}</p>` : ''}${v.memo ? `<p class="memo">${esc(v.memo)}</p>` : ''}
-      <button class="btn small" data-id="${esc(v.id)}">${v.scores ? 'くわしく見る' : '見る・レビューを書く'}</button></div>`).join('')}
-    <div class="actions"><button class="btn" id="close">閉じる</button></div></div>`;
+      <button class="btn small" data-id="${esc(v.id)}">${v.scores ? 'くわしく見る' : '見る・レビューを書く'}</button></div>`).join('')}</div>`;
   if (!d.open) d.showModal();
   d.scrollTop = 0; d.oncancel = null;
   $('#close').onclick = () => d.close();
@@ -1112,9 +1113,9 @@ async function share(files, text) {
 
 async function detail(v) {
   const d = $('#dlg'), photos = await fullPhotos(v);
-  d.innerHTML = `<div>${photos.length ? `<div class="gallery">${photos.map(p => `<img class="big" src="${esc(p)}" alt="">`).join('')}</div>` : ''}
+  d.innerHTML = `<div>${xClose('xdetail')}${photos.length ? `<div class="gallery">${photos.map(p => `<img class="big" src="${esc(p)}" alt="">`).join('')}</div>` : ''}
     ${photos.length > 1 ? '<button class="btn small" id="reorder">⇄ 写真の順番を入れ換える</button>' : ''}
-    <div class="review-head"><div><h2>${esc(v.label)}</h2><p class="note">${jpDate(v.date)} · ${nth(v)}回目</p></div>
+    <div class="review-head"><div><h2>${esc(v.label)}</h2><p class="note">${jpDate(v.date)} · ${nth(v)}回目</p>${addressLink(v.shop, v.address, v.loc)}</div>
       <div class="bigscore">${v.scores ? stars(v) : ''}</div></div>
     <div class="tags">${[v.type, v.menu, v.area, v.price, v.stamp && '現地スタンプ', v.mata && '🔁 また食べたい'].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')}</div>
     <button class="btn small likebtn ${v.liked ? 'on' : ''}" id="like" aria-pressed="${!!v.liked}">${v.liked ? '♥ お気に入り' : '♡ お気に入りにする'}</button>
@@ -1123,7 +1124,6 @@ async function detail(v) {
     ${!v.scores ? '<p class="note">この日は記録のみです。「編集」で点数とレビューを足せます。</p>' : AXES.map(([k,n]) => `<div class="meter"><span>${esc(axisName(v,k,n))}</span><i><u style="width:${v.scores[k]*10}%"></u></i><b>${esc(v.scores[k])}</b></div>`).join('')}
     ${v.side != null ? `<div class="meter"><span>天ぷら・一品</span><i><u style="width:${v.side*10}%"></u></i><b>${esc(v.side)}</b></div>` : ''}
     ${photos.length ? `<div class="sharebox"><b>📤 Instagramなどにシェア</b>${photos.length > 1 ? `<p class="note">シェアする写真を1枚選んでね</p><div class="pickpic">${photos.map((p,i) => `<button type="button" data-pic="${i}" class="${i ? '' : 'on'}" aria-pressed="${!i}" aria-label="写真${i+1}"><img src="${esc(p)}" alt=""></button>`).join('')}</div>` : '<br>'}<button class="btn small" id="sharecard">評価入りの画像</button><button class="btn small" id="sharephoto">写真だけ</button></div>` : ''}
-    ${v.address ? `<p class="note">📍 <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(v.shop + ' ' + v.address)}" target="_blank" rel="noopener">${esc(v.address)}</a></p>` : ''}
     <div class="actions"><button class="btn danger" id="del">削除</button><button class="btn" id="close">お店に戻る</button><button class="btn primary" id="edit">編集</button></div></div>`;
   if (!d.open) d.showModal();
   d.scrollTop = 0; d.oncancel = null;
@@ -1141,6 +1141,7 @@ async function detail(v) {
     $('#sharecard').onclick = async () => share([await reviewCard(v, photos[chosen])], caption(v));
     $('#sharephoto').onclick = async () => share([await toFile(photos[chosen], 'soba.jpg')], caption(v));
   }
+  $('#xdetail').onclick = () => d.close();
   if ($('#reorder')) $('#reorder').onclick = () => visitForm(v);
   $('#close').onclick = () => shopPage(shopKey(v));
   $('#edit').onclick = () => visitForm(v);
