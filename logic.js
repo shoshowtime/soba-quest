@@ -106,3 +106,28 @@ function ranking(visits, by = 'count') {
 }
 
 if (typeof module !== 'undefined') module.exports = {assignPlaces, progress, ranking, inPeriod, meters, average};
+
+// 話した言葉から点数を読み取り、残りをレビューの文にする
+function parseSpeech(text, special) {
+  const names = [['aroma','香り|かおり'], ['taste','味わい|味'], ['tsuyu','つゆ|ツユ|汁|出汁|だし'], ['mood','雰囲気|ふんいき'], ['cospa','コスパ|コストパフォーマンス'], ['side','天ぷら|てんぷら|天麩羅|一品']];
+  const own = (special || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (own) names.push(['special', own]);
+  names.push(['special', '特別枠']);
+  const kanji = {零:0, ゼロ:0, 一:1, 二:2, 三:3, 四:4, 五:5, 六:6, 七:7, 八:8, 九:9, 十:10};
+  const num = '(10|[0-9]|十|[零一二三四五六七八九]|ゼロ|満点)';
+  const scores = {};
+  let t = text.replace(/[０-９]/g, c => '0123456789'[c.charCodeAt(0) - 0xff10]).replace(/(えーっと|えっと|えーと|ええと|あのー+|えー+|うーん+と?|まあー+)[、,\s]*/g, '');
+  for (const [key, words] of names) {
+    const re = new RegExp(`(?:${words})(?:の点数|の点|の評価)?(?:は|が|も)?[、:：\\s]*(?:10点(?:満点)?中[、\\s]*)?${num}(?![0-9.]|回|人|時|分|円|年|月|日|杯|枚|つ)(点(?:満点)?)?(です|かな|だね|だな|だ)?([。、,.!！?？\\s])?`, 'g');
+    t = t.replace(re, (all, n, ten, tail, mark, at, str) => {
+      const end = mark !== undefined || at + all.length === str.length;  // そこで言い切っているか
+      if (!ten && !end) return all;  // 点数かどうか分からないものは、そのまま残す
+      scores[key] = n === '満点' ? 10 : n in kanji ? kanji[n] : +n;
+      // 点数だけの言い方は文から外し、文の一部なら残す
+      return end ? '' : all;
+    });
+  }
+  t = t.replace(/^[\s、。,.]+|[\s、,]+$/g, '').replace(/([。！？!?])[、。\s]+/g, '$1');
+  if (t && !/[。！？!?…]$/.test(t)) t += '。';
+  return {scores, memo: t};
+}

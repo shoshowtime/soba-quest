@@ -385,3 +385,5 @@ dialog .xbar+h2,dialog .xbar+.review-head{padding-right:46px}
 /* 行きたいのボタンを押しやすく */
 .chip{height:40px}
 .wicon{width:40px;height:36px}
+#voice.listening{background:#8a160f;color:#fff;border-color:#8a160f}
+#heard{min-height:1.5em}

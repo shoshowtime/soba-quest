@@ -763,6 +763,7 @@ async function visitForm(v, wish, again, draft) {
     <label>注文したメニュー<input name="menu" list="menus" value="${esc(cur.menu || '')}" placeholder="例: 鴨せいろ"><datalist id="menus">${menus.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
     ${v ? '' : '<button type="button" class="btn stampbtn" id="gps">お店にいる今、現地スタンプを押す</button>'}
     <label class="check rate"><input type="checkbox" id="rate" name="rate" ${(v ? cur.scores : !again) ? 'checked' : ''}>点数とレビューも書く</label><div id="ratebox">
+    ${Speech ? '<button type="button" class="btn stampbtn" id="voice" aria-pressed="false">🎤 話して評価する</button><p class="note" id="heard">例:「香り8点、つゆは7点。のどごしが最高だった」</p>' : '<p class="note">キーボードのマイクを使うと、レビューを声で書けます。</p>'}
     <p class="note">香り・味わいは、そばの評価です。</p>
     ${AXES.slice(0,-1).map(([k,n]) => slider(k, n, cur.scores?.[k] ?? 7)).join('')}
     <label>特別枠の名前(自由に入力)<input name="specialName" maxlength="12" list="ideas" value="${esc(cur.special)}" placeholder="例: オリジナリティ"><datalist id="ideas">${SPECIAL_IDEAS.map(n => `<option value="${n}">`).join('')}</datalist></label>
@@ -834,6 +835,17 @@ async function visitForm(v, wish, again, draft) {
   // 「また来た！」は、お店にいれば自動で現地スタンプの対象にする
   if (again) getPos().then(p => { if (p.acc <= STAMP_ACCURACY) gps = p; }).catch(() => {});
   $('#hasside').onchange = e => $('#sidebox').hidden = !e.target.checked;
+  if ($('#voice')) voiceInput($('#voice'), $('#heard'), said => {
+    const {scores, memo} = parseSpeech(said, form.elements.specialName.value);
+    for (const [k, n] of Object.entries(scores)) {
+      if (k === 'side') { $('#hasside').checked = true; $('#sidebox').hidden = false; }
+      form.elements[k].value = n;
+    }
+    if (memo) form.elements.memo.value = [form.elements.memo.value.trim(), memo].filter(Boolean).join('');
+    update(); touch();
+    const got = Object.entries(scores).map(([k, n]) => `${k === 'side' ? '天ぷら・一品' : k === 'special' ? form.elements.specialName.value || '特別枠' : AXES.find(x => x[0] === k)[1]} ${n}点`);
+    return [got.join('・'), memo && 'レビューに追加'].filter(Boolean).join(' / ');
+  });
   $('#cancel').onclick = () => { if (leave()) d.close(); };
   const thumbs = () => {
     const el = $('#thumbs');
@@ -1055,30 +1067,88 @@ const loadImage = src => new Promise((ok, ng) => { const i = new Image(); i.onlo
 const toFile = async (url, name) => new File([await (await fetch(url)).blob()], name, {type:'image/jpeg'});
 
 // 選んだ写真に、店名・点数の内訳と、ギャルが紹介する吹き出しを入れた 1080×1350 の画像
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+// 声の聞き取り。区切りごとに onText に渡し、ボタンをもう一度押すまで続ける
+function voiceInput(button, note, onText) {
+  let rec = null;
+  const stop = () => { const r = rec; rec = null; r?.stop(); button.textContent = '🎤 話して評価する'; button.classList.remove('listening'); button.setAttribute('aria-pressed', 'false'); };
+  const listen = () => {
+    const r = new Speech();
+    r.lang = 'ja-JP'; r.interimResults = true; r.continuous = false;
+    r.onresult = e => {
+      if (!button.isConnected) return stop();
+      const last = e.results[e.results.length - 1], said = last[0].transcript;
+      note.textContent = last.isFinal ? `✓ ${onText(said) || said}` : `…${said}`;
+    };
+    r.onerror = e => {
+      if (e.error === 'no-speech' || e.error === 'aborted') return;
+      note.textContent = e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'マイクが使えません。ブラウザのマイクの許可を確認してね。' : '聞き取れませんでした。電波を確認して、もう一度押してね。';
+      stop();
+    };
+    // 少し黙ると聞き取りが終わるので、止めるまで始め直す
+    r.onend = () => { if (rec !== r) return; if (button.isConnected && $('#dlg').open && !document.hidden) listen(); else stop(); };
+    rec = r; r.start();
+  };
+  button.onclick = () => {
+    if (rec) return stop();
+    button.textContent = '⏹ 話し終わったら押す'; button.classList.add('listening'); button.setAttribute('aria-pressed', 'true');
+    note.textContent = '聞いてるよ！どうぞ👂';
+    try { listen(); } catch { stop(); note.textContent = 'マイクを始められませんでした。'; }
+  };
+  $('#dlg').addEventListener('close', stop, {once:true});
+  $('#save').addEventListener('click', stop);
+}
+
+// Instagramストーリーの大きさ(9:16)
+const STORY_W = 1080, STORY_H = 1920;
+// 写真を切らずに枠いっぱいに置く。余る所は同じ写真をぼかして埋める
+function drawPhoto(g, img, height) {
+  const fill = Math.max(STORY_W / img.width, height / img.height), fit = Math.min(STORY_W / img.width, height / img.height);
+  const small = document.createElement('canvas'); small.width = 36; small.height = Math.round(36 * height / STORY_W);
+  const s = small.getContext('2d'), sw = STORY_W / fill, sh = height / fill;
+  s.drawImage(img, (img.width-sw)/2, (img.height-sh)/2, sw, sh, 0, 0, small.width, small.height);
+  g.save(); g.beginPath(); g.rect(0, 0, STORY_W, height); g.clip();
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(small, -40, -40, STORY_W+80, height+80);
+  g.fillStyle = '#0000004d'; g.fillRect(0, 0, STORY_W, height);
+  // 切れるのがわずかなら、そのまま全面に広げる
+  const k = fill / fit < 1.08 ? fill : fit, w = img.width * k, h = img.height * k;
+  g.drawImage(img, (STORY_W-w)/2, (height-h)/2, w, h);
+  g.restore();
+}
+async function storyPhoto(photo) {
+  const c = document.createElement('canvas'); c.width = STORY_W; c.height = STORY_H;
+  drawPhoto(c.getContext('2d'), await loadImage(photo), STORY_H);
+  return toFile(c.toDataURL('image/jpeg', 0.92), 'soba-story.jpg');
+}
+
 async function reviewCard(v, photo) {
-  const c = document.createElement('canvas'); c.width = 1080; c.height = 1350;
+  const c = document.createElement('canvas'); c.width = STORY_W; c.height = STORY_H;
   const g = c.getContext('2d'), img = await loadImage(photo);
   const stage = progress(visits).stage;
   const face = await loadImage(galFile(stage, `${galMood(v)}.png`)).catch(() => loadImage(galFile(stage, 'ask.png'))).catch(() => null);
   const rows = v.scores ? AXES.map(([key,n]) => [axisName(v,key,n), v.scores[key]]) : [];
   if (v.scores && v.side != null) rows.push(['天ぷら・一品', v.side]);
-  const photoH = rows.length ? 500 : 700, shift = photoH - 640;
-  const top = 880 + shift + (rows.length ? Math.ceil(rows.length/2) * 54 : 15);  // 吹き出しの上端
-  g.fillStyle = '#710f0d'; g.fillRect(0,0,1080,1350);
-  const k = Math.max(1080 / img.width, photoH / img.height), w = 1080 / k, h = photoH / k;
-  g.drawImage(img, (img.width-w)/2, (img.height-h)/2, w, h, 0, 0, 1080, photoH);
-  g.fillStyle = '#fff'; g.font = 'bold 56px sans-serif'; g.fillText(v.label, 60, 718 + shift, v.scores ? 720 : 960);
-  if (v.scores) { g.fillStyle = '#f7be3c'; g.font = 'bold 76px sans-serif'; g.textAlign = 'right'; g.fillText(`★${average(v).toFixed(1)}`, 1020, 724 + shift); g.textAlign = 'left'; }
-  g.fillStyle = '#ffe3a0'; g.font = '38px sans-serif'; g.fillText([jpDate(v.date), v.menu].filter(Boolean).join('・'), 60, 768 + shift, 960);
+  const memo = (v.memo || '').trim(), lineCount = Math.ceil(rows.length/2);
+  // 吹き出しはレビューの長さに合わせ、残りの高さは全部写真に使う
+  g.font = '40px sans-serif';
+  const talk = memo ? Math.min(380, Math.max(230, wrapText(g, memo, 710).length * 52 + 50)) : 230;
+  const panel = 170 + (lineCount ? lineCount * 58 + 14 : 0) + 24 + talk + 130;
+  const photoH = STORY_H - panel;
+  g.fillStyle = '#710f0d'; g.fillRect(0, 0, STORY_W, STORY_H);
+  drawPhoto(g, img, photoH);
+  g.fillStyle = '#fff'; g.font = 'bold 60px sans-serif'; g.fillText(v.label, 60, photoH + 84, v.scores ? 720 : 960);
+  if (v.scores) { g.fillStyle = '#f7be3c'; g.font = 'bold 84px sans-serif'; g.textAlign = 'right'; g.fillText(`★${average(v).toFixed(1)}`, 1020, photoH + 92); g.textAlign = 'left'; }
+  g.fillStyle = '#ffe3a0'; g.font = '40px sans-serif'; g.fillText([jpDate(v.date), v.menu].filter(Boolean).join('・'), 60, photoH + 138, 960);
   rows.forEach(([name, val], i) => {
-    const x = i % 2 ? 570 : 60, y = 830 + shift + Math.floor(i/2) * 54;
-    g.fillStyle = '#fff'; g.font = '36px sans-serif'; g.fillText(name, x, y, 190);
-    g.fillStyle = '#ffffff33'; g.fillRect(x+205, y-20, 180, 16);
-    g.fillStyle = '#f7be3c'; g.fillRect(x+205, y-20, 18*val, 16);
-    g.font = 'bold 40px sans-serif'; g.textAlign = 'right'; g.fillText(val, x+450, y); g.textAlign = 'left';
+    const x = i % 2 ? 570 : 60, y = photoH + 208 + Math.floor(i/2) * 58;
+    g.fillStyle = '#fff'; g.font = '40px sans-serif'; g.fillText(name, x, y, 195);
+    g.fillStyle = '#ffffff33'; g.fillRect(x+210, y-21, 175, 18);
+    g.fillStyle = '#f7be3c'; g.fillRect(x+210, y-21, 17.5*val, 18);
+    g.font = 'bold 44px sans-serif'; g.textAlign = 'right'; g.fillText(val, x+450, y); g.textAlign = 'left';
   });
-  // 吹き出しには、書いたレビューをそのまま出す。レビューがなければ顔だけ
-  const bottom = 1228, height = bottom - top, memo = (v.memo || '').trim();
+  const top = STORY_H - 130 - talk;  // 吹き出しの上端
+  const height = talk;
   if (face) g.drawImage(face, memo ? 18 : 428, top + (height-224)/2, 224, 224);
   if (memo) {
     g.fillStyle = '#fffaf0';
@@ -1097,9 +1167,9 @@ async function reviewCard(v, photo) {
     g.fillStyle = '#2b1a14';
     lines.forEach((t, i) => g.fillText(t, 300, first + i * step));
   }
-  if (userName()) { g.fillStyle = '#ffe3a0'; g.font = 'bold 36px sans-serif'; g.fillText(`by ${userName()}`, 60, 1300, 660); }
+  if (userName()) { g.fillStyle = '#ffe3a0'; g.font = 'bold 36px sans-serif'; g.fillText(`by ${userName()}`, 60, STORY_H - 50, 660); }
   const logo = $('.logo');
-  if (logo?.complete && logo.naturalWidth) g.drawImage(logo, 750, 1230, 290, 290*logo.naturalHeight/logo.naturalWidth);
+  if (logo?.complete && logo.naturalWidth) g.drawImage(logo, 750, STORY_H - 122, 290, 290*logo.naturalHeight/logo.naturalWidth);
   return toFile(c.toDataURL('image/jpeg', 0.92), 'soba-review.jpg');
 }
 
@@ -1142,7 +1212,7 @@ async function detail(v) {
     const pics = d.querySelectorAll('[data-pic]');
     pics.forEach(b => b.onclick = () => { chosen = +b.dataset.pic; pics.forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); });
     $('#sharecard').onclick = async () => share([await reviewCard(v, photos[chosen])], caption(v));
-    $('#sharephoto').onclick = async () => share([await toFile(photos[chosen], 'soba.jpg')], caption(v));
+    $('#sharephoto').onclick = async () => share([await storyPhoto(photos[chosen])], caption(v));
   }
   $('#xdetail').onclick = () => d.close();
   if ($('#reorder')) $('#reorder').onclick = () => visitForm(v);
