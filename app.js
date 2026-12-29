@@ -828,7 +828,9 @@ async function visitForm(v, wish, again, draft) {
   let photos = v ? [...await fullPhotos(v)] : [], gps = null, busy = false, saving = false, picked = null, dirty = false, draftTimer, holdDraft = !v && !draft;
   const names = [...new Set(visits.map(x => x.shop))];
   const menus = [...new Set(visits.map(x => x.menu).filter(Boolean))];
-  const slider = (k, n, val) => `<label class="sl"><span>${n}</span><input type="range" name="${k}" min="0" max="10" value="${val}"><output>${val}</output></label>`;
+  // 点数はタップで選ぶ(なぞって動かす方式は、画面を送る時に値が変わってしまう)
+  const slider = (k, n, val) => `<div class="rating" data-k="${k}" role="group" aria-label="${n}の点数"><div class="rhead"><span>${n}</span><button type="button" data-step="-1" aria-label="1点下げる">−</button><output>${val}</output><button type="button" data-step="1" aria-label="1点上げる">＋</button></div>
+    <div class="cells">${Array.from({length:11}, (_, i) => `<button type="button" data-n="${i}" aria-label="${i}点">${i}</button>`).join('')}</div><input type="hidden" name="${k}" value="${val}"></div>`;
   // 「また来た！」では、写真・日付・保存を先に出して、お店の情報はたたんでおく
   const shopFields = `<label>店名<input name="shop" required list="shops" value="${esc(cur.shop)}"><datalist id="shops">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
     <label>支店名(チェーン店のとき)<input name="branch" value="${esc(cur.branch || '')}" placeholder="例: 神田店"></label>
@@ -885,13 +887,22 @@ async function visitForm(v, wish, again, draft) {
   let dateTouched = false;
   form.elements.date.oninput = () => dateTouched = true;
   const update = () => {
-    form.querySelectorAll('input[type=range]').forEach(r => r.nextElementSibling.textContent = r.value);
+    form.querySelectorAll('.rating').forEach(box => {
+      const val = +form.elements[box.dataset.k].value;
+      box.querySelector('output').textContent = val;
+      box.querySelectorAll('[data-n]').forEach(b => { const n = +b.dataset.n; b.classList.toggle('fill', n < val); b.classList.toggle('now', n === val); b.setAttribute('aria-pressed', n === val); });
+    });
     $('#avg').textContent = average({scores: Object.fromEntries(AXES.map(([k]) => [k, +form.elements[k].value]))}).toFixed(1);
   };
   // 特別枠の名前: スライダーの表示に反映し、同じ店なら前回の名前を入れる
   const nameBox = form.elements.specialName;
   let typed = !!cur.special, rateTouched = false;
-  const label = () => form.elements.special.previousElementSibling.textContent = nameBox.value.trim() || '特別枠';
+  const label = () => $('.rating[data-k="special"] .rhead span', form).textContent = nameBox.value.trim() || '特別枠';
+  form.querySelectorAll('.rating button').forEach(b => b.onclick = () => {
+    const input = b.closest('.rating').querySelector('input');
+    input.value = b.dataset.n ?? Math.min(10, Math.max(0, +input.value + +b.dataset.step));
+    update(); touch();
+  });
   nameBox.oninput = () => { typed = true; label(); };
   const rateBox = () => $('#ratebox').hidden = !$('#rate').checked;
   $('#rate').onchange = () => { rateTouched = true; rateBox(); };

@@ -392,3 +392,12 @@ dialog .xbar+h2,dialog .xbar+.review-head{padding-right:46px}
 #pickbar>i{position:absolute;left:50%;top:50%;transform:translate(-50%,-88%);font-size:40px;font-style:normal;line-height:1}
 #pickbar>div{position:absolute;left:10px;right:10px;top:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;text-align:center;pointer-events:auto;box-shadow:0 4px 14px #0004}
 #pickbar small{display:block;margin:2px 0 4px}
+.rating{margin:10px 0;padding:8px 10px 10px;background:#fff;border:1px solid var(--line);border-radius:14px}
+.rhead{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-weight:700;padding-right:36px}
+.rhead span{flex:1}
+.rhead output{min-width:34px;text-align:center;font-size:26px;line-height:1;color:var(--red);font-variant-numeric:tabular-nums}
+.rhead button{width:44px;height:40px;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--red);font-size:22px;touch-action:manipulation}
+.cells{display:grid;grid-template-columns:repeat(11,1fr);gap:2px}
+.cells button{height:44px;padding:0;border:0;border-radius:6px;background:#f0e7da;font-size:13px;font-variant-numeric:tabular-nums;touch-action:manipulation}
+.cells button.fill{background:#e8c9b4}
+.cells button.now{background:var(--red);color:#fff;font-weight:700}
