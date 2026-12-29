@@ -1037,6 +1037,8 @@ async function shopPage(key) {
 /* ---------- Instagram などへのシェア ---------- */
 // 住所や場所の情報は入れない。文章は貼り付けられるようにコピーしておく
 const scoreLine = v => !v.scores ? '' : [...AXES.map(([k,n]) => `${axisName(v,k,n)} ${v.scores[k]}`), ...(v.side != null ? [`天ぷら・一品 ${v.side}`] : [])].join(' / ');
+// 総合点に合わせた表情(8点以上は笑顔、5点未満はツン顔)
+const galMood = v => !v.scores ? 'normal' : average(v) >= 8 ? 'high' : average(v) < 5 ? 'low' : 'normal';
 // 点数をもとにしたギャルの紹介コメント
 function galReview(v) {
   if (!v.scores) return `${v.label}行ってきたって！そばの写真まじ映えてね？📸✨`;
@@ -1065,7 +1067,8 @@ const toFile = async (url, name) => new File([await (await fetch(url)).blob()], 
 async function reviewCard(v, photo) {
   const c = document.createElement('canvas'); c.width = 1080; c.height = 1350;
   const g = c.getContext('2d'), img = await loadImage(photo);
-  const face = await loadImage(galFile(progress(visits).stage, 'ask.png')).catch(() => null);
+  const stage = progress(visits).stage;
+  const face = await loadImage(galFile(stage, `${galMood(v)}.png`)).catch(() => loadImage(galFile(stage, 'ask.png'))).catch(() => null);
   const rows = v.scores ? AXES.map(([key,n]) => [axisName(v,key,n), v.scores[key]]) : [];
   if (v.scores && v.side != null) rows.push(['天ぷら・一品', v.side]);
   const photoH = rows.length ? 500 : 700, shift = photoH - 640;
@@ -1084,7 +1087,7 @@ async function reviewCard(v, photo) {
     g.font = 'bold 40px sans-serif'; g.textAlign = 'right'; g.fillText(val, x+450, y); g.textAlign = 'left';
   });
   const bottom = 1228, height = bottom - top;
-  if (face) g.drawImage(face, 30, top + (height-210)/2, 210, 210);
+  if (face) g.drawImage(face, 18, top + (height-224)/2, 224, 224);
   g.fillStyle = '#fffaf0';
   g.beginPath(); g.roundRect(268, top, 772, height, 34); g.fill();
   g.beginPath(); g.moveTo(270, top + height/2 - 24); g.lineTo(232, top + height/2); g.lineTo(270, top + height/2 + 24); g.fill();
