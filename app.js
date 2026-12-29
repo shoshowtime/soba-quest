@@ -140,6 +140,91 @@ function pins() {
   });
 }
 
+/* ---------- 場所のないお店を地図に載せる ---------- */
+const NOLOC = 'soba-noloc';  // 調べても分からなかった店(住所が変わるまで調べ直さない)
+const tried = () => { try { return JSON.parse(localStorage.getItem(NOLOC)) || {}; } catch { return {}; } };
+const noLoc = () => shopList().filter(r => !r.loc);
+// 住所は国土地理院の住所検索で調べる(番地のない住所は大まかすぎるので使わない)
+async function geoAddress(address) {
+  const q = address.normalize('NFKC').replace(/〒\s*\d{3}-?\d{4}/, '').trim().split(/\s+/)[0];
+  if (!/\d|[一二三四五六七八九十]丁目/.test(q)) return null;
+  const res = await fetch('https://msearch.gsi.go.jp/address-search/AddressSearch?q=' + encodeURIComponent(q), {signal: AbortSignal.timeout(15000)});
+  if (!res.ok) throw new Error(res.status);
+  const town = s => norm(s).replace(/^(北海道|東京都|大阪府|京都府|.{2,3}県)/, '').slice(0, 3);
+  const hit = (await res.json()).find(x => town(x.properties?.title || '') === town(q));
+  return hit ? {lat: hit.geometry.coordinates[1], lng: hit.geometry.coordinates[0]} : null;
+}
+// 住所がない店は店名で調べる。同じ名前の店が何か所もある時は決めつけない
+async function geoName(r) {
+  const name = r.latest.shop, list = (await nominatim('search', {q: `${name} ${r.latest.branch || ''}`.trim(), countrycodes:'jp', limit:'10'}))
+    .filter(x => ['amenity','shop'].includes(x.category) && x.name && sameName(x.name, name)).map(x => ({lat: +x.lat, lng: +x.lon}));
+  return list.length && list.every(p => meters(p, list[0]) <= 300) ? list[0] : null;
+}
+// お店の全記録に場所を書き込む
+async function setShopLoc(key, loc) {
+  const list = visitsOf(key).filter(v => !v.loc);
+  if (!list.length) return;
+  await txAll(s => list.forEach(v => s('visits').put({...stored(v), loc: {lat: loc.lat, lng: loc.lng}, address: v.address || loc.address || ''})));
+}
+let locating = false;
+async function locateShops() {
+  if (locating || !navigator.onLine) return;
+  locating = true;
+  let found = 0;
+  try {
+    for (const r of noLoc()) {
+      const id = norm(r.latest.shop) + '|' + norm(r.latest.branch), mark = r.address || '-';
+      if (tried()[id] === mark) continue;
+      const loc = (r.address ? await geoAddress(r.address) : null) || await geoName(r);
+      if (loc) {
+        // 調べている間に直された場合に備えて、もう一度確かめる
+        if (noLoc().some(x => x.key === r.key && (x.address || '-') === mark)) { await setShopLoc(r.key, loc); await reload(); found++; }
+      } else localStorage.setItem(NOLOC, JSON.stringify({...tried(), [id]: mark}));
+      await new Promise(ok => setTimeout(ok, 1100));  // 検索先の決まり: 1秒に1回まで
+    }
+  } catch { /* 電波がない時などは、次に開いた時にやり直す */ }
+  locating = false;
+  if (found) { await refresh(); toast(`${found}軒のお店を地図に載せました。`); }
+  else noLocButton();
+}
+function noLocButton() {
+  const n = noLoc().length, b = $('#noloc');
+  b.hidden = !n;
+  b.textContent = `📍 地図にないお店 ${n}軒`;
+}
+function noLocList() {
+  const d = $('#dlg'), list = noLoc();
+  if (!list.length) return d.close();
+  d.innerHTML = `<div>${xClose('close')}<h2>地図にないお店</h2><p class="note">お店を選んで、場所を登録してね。</p>
+    ${list.map((r,i) => `<button class="place" data-i="${i}"><b>${esc(r.shop)}</b><small>${esc(r.address || '住所の登録なし')}</small></button>`).join('')}</div>`;
+  if (!d.open) d.showModal();
+  d.scrollTop = 0; d.oncancel = null;
+  $('#close').onclick = () => d.close();
+  d.querySelectorAll('[data-i]').forEach(b => b.onclick = () => placeShop(list[+b.dataset.i].key));
+}
+// 検索するか、地図を動かして場所を決める
+function placeShop(key) {
+  const d = $('#dlg'), r = shopList().find(x => x.key === key);
+  if (!r) return d.close();
+  d.innerHTML = `<div>${xClose('close')}<h2>${esc(r.shop)}</h2><p class="note">${esc(r.address || '')}</p>
+    <button class="btn primary again" id="onmap">🗺 地図を動かして指定する</button><div id="picker" class="picker"></div></div>`;
+  if (!d.open) d.showModal();
+  d.scrollTop = 0; d.oncancel = null;
+  $('#close').onclick = () => d.close();
+  const done = async loc => { await setShopLoc(key, loc); d.close(); await refresh(); show('map'); map?.setView([loc.lat, loc.lng], 17); toast('地図に載せました。'); };
+  $('#onmap').onclick = () => { d.close(); pickOnMap(r.shop, done); };
+  locationPicker($('#picker'), (p, here, addressOnly) => { if (!addressOnly) done(p); });
+  $('#q').value = `${r.latest.shop} ${r.latest.branch || ''}`.trim();
+}
+function pickOnMap(name, done) {
+  if (!map) return toast('地図を読み込めていないので、指定できません。');
+  show('map');
+  $('#pickbar')?.remove();
+  $('#v-map').insertAdjacentHTML('beforeend', `<div id="pickbar"><i aria-hidden="true">📍</i><div><b>${esc(name)}</b><small>地図を動かして、ピンをお店に合わせてね</small><button type="button" class="btn small" id="pickno">やめる</button><button type="button" class="btn small primary" id="pickok">ここにする</button></div></div>`);
+  $('#pickno').onclick = () => $('#pickbar').remove();
+  $('#pickok').onclick = () => { const c = map.getCenter(); $('#pickbar').remove(); done({lat: c.lat, lng: c.lng}); };
+}
+
 // 地図の下の一覧: 自分の点数が高い順
 function scoreList() {
   const d = $('#dlg'), list = shopList().sort((a,b) => (parseFloat(b.score) || 0) - (parseFloat(a.score) || 0) || b.n - a.n);
@@ -151,7 +236,7 @@ function scoreList() {
   d.querySelectorAll('.scored').forEach(b => b.onclick = () => {
     const r = list[+b.dataset.i];
     d.close();
-    if (!r.loc) return shopPage(r.key);
+    if (!r.loc) return placeShop(r.key);
     map?.setView([r.loc.lat, r.loc.lng], 17);
     markers.get(r.key)?.openPopup();
   });
@@ -1020,6 +1105,7 @@ async function shopPage(key) {
   list.filter(v => v.menu).forEach(v => { const m = menus.get(v.menu) || {n:0, sum:0, rated:0}; m.n++; if (v.scores) { m.sum += average(v); m.rated++; } menus.set(v.menu, m); });
   d.innerHTML = `<div>${xClose('close')}<div class="review-head"><div><h2>${esc(r.shop)}</h2><p class="note">訪問 ${list.length}回</p></div><div class="bigscore">★${r.score}</div></div>
     ${addressLink(r.shop, r.address, r.loc)}
+    ${r.loc ? '' : '<button class="btn small" id="toMap">📍 地図に載せる</button>'}
     <button class="btn primary again" id="again">📸 また来た！(写真で記録)</button>
     <a class="btn small" href="${tabelog(`${r.latest.shop} ${r.latest.branch || ''}`.trim())}" target="_blank" rel="noopener">食べログで見る</a>
     <button class="btn small" id="recommend">💌 おすすめを送る</button>
@@ -1037,6 +1123,7 @@ async function shopPage(key) {
   $('#close').onclick = () => d.close();
   $('#again').onclick = () => visitForm(null, null, r.latest);
   $('#rename').onclick = () => renameShop(key);
+  if ($('#toMap')) $('#toMap').onclick = () => placeShop(key);
   $('#recommend').onclick = () => recommend(key);
   if ($('#shopshare')) $('#shopshare').onclick = async () => {
     const withPics = list.filter(v => pics.get(v.id).length);
@@ -1318,19 +1405,20 @@ function show(name) {
   $('#galbtn')?.classList.toggle('on', name === 'gal');
   ({book: renderBook, gal: renderGal, rank: renderRank, wish: renderWish, friends: renderFriends, map: () => map?.invalidateSize()})[name]();
 }
-async function refresh() { await reload(); renderHud(); me?.setIcon(meIcon()); pins(); show(view); syncSoon(); }
+async function refresh() { await reload(); renderHud(); me?.setIcon(meIcon()); pins(); noLocButton(); show(view); syncSoon(); locateShops(); }
 
 (async () => {
   const intro = splash();
   try { db = await open(); }
   catch { document.body.textContent = 'このブラウザでは記録を保存できません。通常モードの Chrome で開いてください。'; return; }
-  await migrate(); await reload(); renderHud(); initMap(); pins();
+  await migrate(); await reload(); renderHud(); initMap(); pins(); noLocButton(); locateShops();
   navigator.storage?.persist?.();
   document.querySelectorAll('nav [data-v]').forEach(b => b.onclick = () => show(b.dataset.v));
   $('#add').onclick = () => visitForm();
   $('#locate').onclick = () => locate(true);
   $('#ask').onclick = () => askGal(false);
   $('#list').onclick = scoreList;
+  $('#noloc').onclick = noLocList;
   $('#friends').onclick = () => show('friends');
   // インスタなどから「共有」で受け取る
   const q = new URLSearchParams(location.search);

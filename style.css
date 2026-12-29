@@ -387,3 +387,8 @@ dialog .xbar+h2,dialog .xbar+.review-head{padding-right:46px}
 .wicon{width:40px;height:36px}
 #voice.listening{background:#8a160f;color:#fff;border-color:#8a160f}
 #heard{min-height:1.5em}
+#noloc{position:absolute;left:50%;transform:translateX(-50%);top:62px;z-index:500;white-space:nowrap;border:1px solid var(--line);border-radius:99px;background:var(--surface);color:var(--red);font-weight:700;font-size:13px;min-height:40px;padding:6px 14px;box-shadow:0 2px 8px #0004}
+#pickbar{position:absolute;inset:0;z-index:700;pointer-events:none}
+#pickbar>i{position:absolute;left:50%;top:50%;transform:translate(-50%,-88%);font-size:40px;font-style:normal;line-height:1}
+#pickbar>div{position:absolute;left:10px;right:10px;top:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;text-align:center;pointer-events:auto;box-shadow:0 4px 14px #0004}
+#pickbar small{display:block;margin:2px 0 4px}

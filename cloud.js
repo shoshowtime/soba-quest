@@ -146,7 +146,8 @@ async function syncOnce() {
         if (print(other) === myPrint && samePhotos) push = true;
         else {
           const time = x => x.updated || x.created || 0, theirsNewer = time(data) > time(mine);
-          if (kind === 'visit') {
+          const body = ({loc: _l, address: _a, updated: _u, ...x}) => print(x);
+          if (kind === 'visit' && !(samePhotos && body(other) === body(mine))) {
             await keepCopy(theirsNewer ? mine : data, theirsNewer || samePhotos ? list : await pullPhotos(uid, id, data.photoCount || 0, dir));
             again = changed = true;
           }
