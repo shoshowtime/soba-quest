@@ -1101,20 +1101,11 @@ function voiceInput(button, note, onText) {
 
 // Instagramストーリーの大きさ(9:16)
 const STORY_W = 1080, STORY_H = 1920;
-// 写真を切らずに枠いっぱいに置く。余る所は同じ写真をぼかして埋める
+// 写真を枠いっぱいに広げる(はみ出す端は切り抜く)
 function drawPhoto(g, img, height) {
-  const fill = Math.max(STORY_W / img.width, height / img.height), fit = Math.min(STORY_W / img.width, height / img.height);
-  const small = document.createElement('canvas'); small.width = 36; small.height = Math.round(36 * height / STORY_W);
-  const s = small.getContext('2d'), sw = STORY_W / fill, sh = height / fill;
-  s.drawImage(img, (img.width-sw)/2, (img.height-sh)/2, sw, sh, 0, 0, small.width, small.height);
-  g.save(); g.beginPath(); g.rect(0, 0, STORY_W, height); g.clip();
+  const k = Math.max(STORY_W / img.width, height / img.height), w = STORY_W / k, h = height / k;
   g.imageSmoothingQuality = 'high';
-  g.drawImage(small, -40, -40, STORY_W+80, height+80);
-  g.fillStyle = '#0000004d'; g.fillRect(0, 0, STORY_W, height);
-  // 切れるのがわずかなら、そのまま全面に広げる
-  const k = fill / fit < 1.08 ? fill : fit, w = img.width * k, h = img.height * k;
-  g.drawImage(img, (STORY_W-w)/2, (height-h)/2, w, h);
-  g.restore();
+  g.drawImage(img, (img.width-w)/2, (img.height-h)/2, w, h, 0, 0, STORY_W, height);
 }
 async function storyPhoto(photo) {
   const c = document.createElement('canvas'); c.width = STORY_W; c.height = STORY_H;
