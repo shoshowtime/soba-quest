@@ -381,3 +381,7 @@ a.wicon{color:var(--red)}
 .xbar .xclose{float:none;position:static;margin:-6px -6px 0 0;flex:none}
 dialog .xbar+h2,dialog .xbar+.review-head{padding-right:46px}
 .addr{display:inline-block;margin-top:4px;font-size:13px;color:var(--red);text-decoration:underline;overflow-wrap:anywhere}
+
+/* 行きたいのボタンを押しやすく */
+.chip{height:40px}
+.wicon{width:40px;height:36px}

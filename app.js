@@ -526,7 +526,7 @@ function suggest(list, i, center, from) {
       $('#replies').innerHTML = '';
       route();
       if (!s.wish) tx('wishes','readwrite', st => st.put({id:uid(), created:Date.now(), name:s.name, url:'', note:GAL_PICK, loc:{lat:s.lat, lng:s.lng}}))
-        .then(async () => { s.wish = true; await reload(); pins(); say('てか「行きたい」にメモって地図にピンも立てといた📍 うち仕事早すぎん？神じゃん？😎✨'); });
+        .then(async () => { s.wish = true; await reload(); pins(); syncSoon(); say('てか「行きたい」にメモって地図にピンも立てといた📍 うち仕事早すぎん？神じゃん？😎✨'); });
     }],
   ]);
   say(first);
@@ -709,7 +709,7 @@ function wishForm(w, preset={}) {
     e.preventDefault();
     const f = new FormData(e.target), name = f.get('name').trim();
     if (!name) return toast('店名を入れてください。');
-    await tx('wishes','readwrite', s => s.put({id: w?.id || uid(), created: w?.created || Date.now(), name, url: safeUrl(f.get('url').trim()), ...(cur.img ? {img: cur.img} : {}), address: cur.address || '', note: f.get('note'), icon: f.get('icon'), loc}));
+    await tx('wishes','readwrite', s => s.put({id: w?.id || uid(), created: w?.created || Date.now(), updated: Date.now(), name, url: safeUrl(f.get('url').trim()), ...(cur.img ? {img: cur.img} : {}), address: cur.address || '', note: f.get('note'), icon: f.get('icon'), loc}));
     close(); await refresh();
   };
 }
@@ -1006,7 +1006,8 @@ async function shopPage(key) {
   const last = list.at(-1), rated = list.filter(v => v.scores);
   const menus = new Map();
   list.filter(v => v.menu).forEach(v => { const m = menus.get(v.menu) || {n:0, sum:0, rated:0}; m.n++; if (v.scores) { m.sum += average(v); m.rated++; } menus.set(v.menu, m); });
-  d.innerHTML = `<div>${xClose('close')}<div class="review-head"><div><h2>${esc(r.shop)}</h2><p class="note">訪問 ${list.length}回</p>${addressLink(r.shop, r.address, r.loc)}</div><div class="bigscore">★${r.score}</div></div>
+  d.innerHTML = `<div>${xClose('close')}<div class="review-head"><div><h2>${esc(r.shop)}</h2><p class="note">訪問 ${list.length}回</p></div><div class="bigscore">★${r.score}</div></div>
+    ${addressLink(r.shop, r.address, r.loc)}
     <button class="btn primary again" id="again">📸 また来た！(写真で記録)</button>
     <a class="btn small" href="${tabelog(`${r.latest.shop} ${r.latest.branch || ''}`.trim())}" target="_blank" rel="noopener">食べログで見る</a>
     <button class="btn small" id="recommend">💌 おすすめを送る</button>
@@ -1067,33 +1068,33 @@ async function reviewCard(v, photo) {
   const face = await loadImage(galFile(progress(visits).stage, 'ask.png')).catch(() => null);
   const rows = v.scores ? AXES.map(([key,n]) => [axisName(v,key,n), v.scores[key]]) : [];
   if (v.scores && v.side != null) rows.push(['天ぷら・一品', v.side]);
-  const photoH = rows.length ? 560 : 720, shift = photoH - 640;
-  const top = 880 + shift + (rows.length ? Math.ceil(rows.length/2) * 50 : 15);  // 吹き出しの上端
+  const photoH = rows.length ? 500 : 700, shift = photoH - 640;
+  const top = 880 + shift + (rows.length ? Math.ceil(rows.length/2) * 54 : 15);  // 吹き出しの上端
   g.fillStyle = '#710f0d'; g.fillRect(0,0,1080,1350);
   const k = Math.max(1080 / img.width, photoH / img.height), w = 1080 / k, h = photoH / k;
   g.drawImage(img, (img.width-w)/2, (img.height-h)/2, w, h, 0, 0, 1080, photoH);
   g.fillStyle = '#fff'; g.font = 'bold 56px sans-serif'; g.fillText(v.label, 60, 718 + shift, v.scores ? 720 : 960);
   if (v.scores) { g.fillStyle = '#f7be3c'; g.font = 'bold 76px sans-serif'; g.textAlign = 'right'; g.fillText(`★${average(v).toFixed(1)}`, 1020, 724 + shift); g.textAlign = 'left'; }
-  g.fillStyle = '#ffe3a0'; g.font = '34px sans-serif'; g.fillText([jpDate(v.date), v.menu].filter(Boolean).join('・'), 60, 768 + shift, 960);
+  g.fillStyle = '#ffe3a0'; g.font = '38px sans-serif'; g.fillText([jpDate(v.date), v.menu].filter(Boolean).join('・'), 60, 768 + shift, 960);
   rows.forEach(([name, val], i) => {
-    const x = i % 2 ? 570 : 60, y = 830 + shift + Math.floor(i/2) * 50;
-    g.fillStyle = '#fff'; g.font = '30px sans-serif'; g.fillText(name, x, y, 190);
+    const x = i % 2 ? 570 : 60, y = 830 + shift + Math.floor(i/2) * 54;
+    g.fillStyle = '#fff'; g.font = '36px sans-serif'; g.fillText(name, x, y, 190);
     g.fillStyle = '#ffffff33'; g.fillRect(x+205, y-20, 180, 16);
     g.fillStyle = '#f7be3c'; g.fillRect(x+205, y-20, 18*val, 16);
-    g.font = 'bold 34px sans-serif'; g.textAlign = 'right'; g.fillText(val, x+450, y); g.textAlign = 'left';
+    g.font = 'bold 40px sans-serif'; g.textAlign = 'right'; g.fillText(val, x+450, y); g.textAlign = 'left';
   });
   const bottom = 1228, height = bottom - top;
   if (face) g.drawImage(face, 30, top + (height-210)/2, 210, 210);
   g.fillStyle = '#fffaf0';
   g.beginPath(); g.roundRect(268, top, 772, height, 34); g.fill();
   g.beginPath(); g.moveTo(270, top + height/2 - 24); g.lineTo(232, top + height/2); g.lineTo(270, top + height/2 + 24); g.fill();
-  g.font = '30px sans-serif';
+  g.font = '36px sans-serif';
   const talk = wrapText(g, galReview(v), 710).map(t => [t, '#2b1a14']);
   const memo = v.memo ? wrapText(g, `「${v.memo}」だって！`, 710).map(t => [t, '#8a160f']) : [];
-  const max = Math.max(1, Math.floor((height - 24) / 40)), lines = [...talk, ...memo];
+  const max = Math.max(1, Math.floor((height - 24) / 47)), lines = [...talk, ...memo];
   if (lines.length > max) { lines.length = max; lines[max-1] = [lines[max-1][0].slice(0,-1) + '…', lines[max-1][1]]; }
-  const first = top + (height - lines.length * 40) / 2 + 30;
-  lines.forEach(([t, color], i) => { g.fillStyle = color; g.fillText(t, 300, first + i * 40); });
+  const first = top + (height - lines.length * 47) / 2 + 36;
+  lines.forEach(([t, color], i) => { g.fillStyle = color; g.fillText(t, 300, first + i * 47); });
   if (userName()) { g.fillStyle = '#ffe3a0'; g.font = 'bold 36px sans-serif'; g.fillText(`by ${userName()}`, 60, 1300, 660); }
   const logo = $('.logo');
   if (logo?.complete && logo.naturalWidth) g.drawImage(logo, 750, 1230, 290, 290*logo.naturalHeight/logo.naturalWidth);
@@ -1227,11 +1228,11 @@ async function importData(file) {
   if (!file) return;
   let data;
   try { data = await readBackup(file); } catch { return toast('このファイルは読み込めませんでした。'); }
-  const time = x => x.updated || x.created || 0, mine = new Map(visits.map(v => [v.id, v])), wished = new Set(wishes.map(w => w.id));
+  const time = x => x.updated || x.created || 0, mine = new Map(visits.map(v => [v.id, v])), wished = new Map(wishes.map(w => [w.id, w]));
   const add = data.visits.filter(v => !mine.has(v.id)), newer = data.visits.filter(v => mine.has(v.id) && time(v) > time(mine.get(v.id)));
-  const addW = data.wishes.filter(w => !wished.has(w.id)), kept = data.visits.length - add.length - newer.length;
-  if (!add.length && !newer.length && !addW.length) return toast('新しく読み込むものはありません。今の記録はそのままです。');
-  if (!confirm(`バックアップを読み込みます。\n追加する記録 ${add.length}件\n新しい内容に置き換える記録 ${newer.length}件\n今の内容を残す記録 ${kept}件\n追加する行きたい店 ${addW.length}件\n\nよろしいですか？`)) return;
+  const addW = data.wishes.filter(w => !wished.has(w.id)), newW = data.wishes.filter(w => wished.has(w.id) && time(w) > time(wished.get(w.id))), kept = data.visits.length - add.length - newer.length;
+  if (!add.length && !newer.length && !addW.length && !newW.length) return toast('新しく読み込むものはありません。今の記録はそのままです。');
+  if (!confirm(`バックアップを読み込みます。\n追加する記録 ${add.length}件\n新しい内容に置き換える記録 ${newer.length}件\n今の内容を残す記録 ${kept}件\n追加する行きたい店 ${addW.length}件\n新しい内容に置き換える行きたい店 ${newW.length}件\n\nよろしいですか？`)) return;
   try {
     const rows = [];
     for (const v of [...add, ...newer]) {
@@ -1240,9 +1241,9 @@ async function importData(file) {
     }
     await txAll(store => {
       rows.forEach(({list, rec}) => { store('visits').put(rec); store('photos').put({id:rec.id, list}); });
-      addW.forEach(w => store('wishes').put(w));
+      [...addW, ...newW].forEach(w => store('wishes').put(w));
     });
-    await refresh(); toast(`${rows.length}件の記録を読み込みました。`);
+    await refresh(); toast(`記録${rows.length}件・行きたい店${addW.length + newW.length}件を読み込みました。`);
   } catch { toast('読み込めませんでした。今の記録は変わっていません。'); }
 }
 

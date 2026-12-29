@@ -36,6 +36,11 @@ async function token() {
 }
 async function login(email, password) {
   keepSession(toSession(await (await api('/auth/v1/token?grant_type=password', {method:'POST', body:{email, password}})).json()));
+  const uid = session().uid;
+  if (await otherOwner(uid)) {
+    if (!confirm('このスマホには、別のアカウントで保存した記録があります。\n\nOK: この記録を、今ログインするアカウントにも保存する\nキャンセル: ログインをやめる')) { await logout(); throw Object.assign(new Error('other'), {code:'other_owner'}); }
+    localStorage.setItem('soba-move', uid);
+  }
   const t = await token();
   const row = (await (await api('/rest/v1/sobassho_profiles?select=username', {token: t})).json())[0];
   if (row) localStorage.setItem('soba-name', row.username);
@@ -53,6 +58,19 @@ async function saveName(name) {
 }
 
 /* ---------- 同期 ---------- */
+// このスマホの記録が、別のアカウントで保存されたものかどうか
+async function otherOwner(uid) {
+  const saved = await tx('photos','readonly', s => s.get('sync'));
+  if (!saved?.user || saved.user === uid || localStorage.getItem('soba-move') === uid) return false;
+  for (const store of ['visits','wishes']) if ((await tx(store,'readonly', s => s.getAll())).length) return true;
+  return false;
+}
+// 2台で同じ記録を直した時は、古いほうも別の記録として残す(同じ内容なら何度作っても1件)
+async function keepCopy(rec, list) {
+  const {photoSig: _sig, photoDir: _dir, ...rest} = rec;
+  const copy = {...rest, id: `${rest.id}-c${print(rest).split('.')[1]}`, updated: Date.now(), visibility: 'private', memo: `【別の端末で直した版】${rest.memo ? '\n' + rest.memo : ''}`};
+  await txAll(st => { st('visits').put(copy); st('photos').put({id: copy.id, list}); });
+}
 // 中身の指紋。前回合わせた時から変わったかを調べる
 const digest = text => { let a = 2166136261, b = 5381; for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = (Math.imul(b, 33) + c) | 0; } return `${text.length}.${a >>> 0}.${b >>> 0}`; };
 const sorted = x => Array.isArray(x) ? x.map(sorted) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map(k => [k, sorted(x[k])])) : x;
@@ -60,21 +78,23 @@ const print = rec => digest(JSON.stringify(sorted(rec)));
 const photoSig = list => digest(list.join('|'));
 const folder = (uid, id) => `${uid}/sobassho/${encodeURIComponent(id)}`;
 
-async function pushPhotos(uid, id, list, before) {
+const photoFile = (uid, id, i, dir) => `${folder(uid, id)}/${dir ? dir + '_' : ''}${i}.jpg`;
+async function pushPhotos(uid, id, list, dir) {
   for (const [i, url] of list.entries()) {
     const blob = await (await fetch(url)).blob();
-    await api(`/storage/v1/object/photos/${folder(uid, id)}/${i}.jpg`, {method:'POST', token: await token(), raw: blob, headers:{'Content-Type': blob.type || 'image/jpeg', 'x-upsert':'true'}});
+    await api(`/storage/v1/object/photos/${photoFile(uid, id, i, dir)}`, {method:'POST', token: await token(), raw: blob, headers:{'Content-Type': blob.type || 'image/jpeg', 'x-upsert':'true'}});
   }
-  for (let i = list.length; i < before; i++) await dropPhoto(uid, id, i);
 }
-async function dropPhoto(uid, id, i) {
-  try { await api(`/storage/v1/object/photos/${folder(uid, id)}/${i}.jpg`, {method:'DELETE', token: await token()}); }
-  catch (e) { if (![400, 404].includes(e.status)) throw e; }
+async function dropPhotos(uid, id, count, dir) {
+  for (let i = 0; i < count; i++) {
+    try { await api(`/storage/v1/object/photos/${photoFile(uid, id, i, dir)}`, {method:'DELETE', token: await token()}); }
+    catch (e) { if (![400, 404].includes(e.status)) throw e; }
+  }
 }
-async function pullPhotos(uid, id, count) {
+async function pullPhotos(uid, id, count, dir) {
   const list = [];
   for (let i = 0; i < count; i++) {
-    const blob = await (await api(`/storage/v1/object/authenticated/photos/${folder(uid, id)}/${i}.jpg?v=${Date.now()}`, {token: await token()})).blob();
+    const blob = await (await api(`/storage/v1/object/authenticated/photos/${photoFile(uid, id, i, dir)}?v=${Date.now()}`, {token: await token()})).blob();
     list.push(await new Promise((ok, ng) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ng(r.error); r.readAsDataURL(blob); }));
   }
   return list;
@@ -83,6 +103,7 @@ async function pullPhotos(uid, id, count) {
 // 返り値: このスマホの記録が変わったら true
 async function syncOnce() {
   const uid = session().uid;
+  if (await otherOwner(uid)) throw new Error('other');
   const saved = await tx('photos','readonly', s => s.get('sync'));
   const done = saved?.user === uid ? saved.items : {};
   const keep = () => tx('photos','readwrite', s => s.put({id:'sync', user: uid, items: done}));
@@ -118,28 +139,45 @@ async function syncOnce() {
       if (!last) {
         const time = x => x?.updated || x?.created || 0;
         if (theirs.deleted || time(await getData()) > time(mine)) pull = true; else push = true;
+      } else if (mineChanged && theirsChanged && !theirs.deleted) {
+        const data = await getData(), {photoSig: sig, photoDir: dir, ...other} = data;
+        const list = kind === 'visit' ? (await tx('photos','readonly', s => s.get(id)))?.list || [] : [];
+        const samePhotos = kind !== 'visit' || photoSig(list) === sig;
+        if (print(other) === myPrint && samePhotos) push = true;
+        else {
+          const time = x => x.updated || x.created || 0, theirsNewer = time(data) > time(mine);
+          if (kind === 'visit') {
+            await keepCopy(theirsNewer ? mine : data, theirsNewer || samePhotos ? list : await pullPhotos(uid, id, data.photoCount || 0, dir));
+            again = changed = true;
+          }
+          if (theirsNewer) pull = true; else push = true;
+        }
       } else if (mineChanged) push = true;
       else if (theirsChanged) pull = true;
     } else { delete done[key]; continue; }
 
     if (push) {
       const t = Date.now();
-      let p = last?.p, n = last?.n || 0;
+      let p = last?.p, n = last?.n || 0, dir = last?.d || '', old = null;
       if (kind === 'visit' && mine) {
         const list = (await tx('photos','readonly', s => s.get(id)))?.list || [];
-        if (photoSig(list) !== p) { await pushPhotos(uid, id, list, n); p = photoSig(list); n = list.length; }
+        if (photoSig(list) !== p) {
+          old = {n, dir}; p = photoSig(list); dir = p.split('.').join('-'); n = list.length;
+          await pushPhotos(uid, id, list, dir);
+        }
       }
       await api('/rest/v1/sobassho_records?on_conflict=owner_id,kind,id', {method:'POST', token: await token(), headers:{Prefer:'resolution=merge-duplicates'},
-        body:{owner_id: uid, kind, id, data: mine ? {...mine, ...(p ? {photoSig: p} : {})} : {}, deleted: !mine, updated_at: t}});
-      if (mine) done[key] = {h: myPrint, t, p, n};
-      else { for (let i = 0; i < n; i++) await dropPhoto(uid, id, i); delete done[key]; }
+        body:{owner_id: uid, kind, id, data: mine ? {...mine, ...(p ? {photoSig: p, photoDir: dir} : {})} : {}, deleted: !mine, updated_at: t}});
+      if (mine) done[key] = {h: myPrint, t, p, n, d: dir};
+      else { await dropPhotos(uid, id, n, dir); delete done[key]; }
+      if (old?.n && old.dir !== dir) await dropPhotos(uid, id, old.n, old.dir).catch(e => console.warn('old photos', e));
     } else if (pull) {
       const data = theirs.deleted ? null : await getData();
-      let list = null, sig;
+      let list = null, sig, dir;
       if (data && kind === 'visit') {
-        sig = data.photoSig; delete data.photoSig;
+        sig = data.photoSig; dir = data.photoDir || ''; delete data.photoSig; delete data.photoDir;
         const have = (await tx('photos','readonly', s => s.get(id)))?.list;
-        if (!have || photoSig(have) !== sig) list = await pullPhotos(uid, id, data.photoCount || 0);
+        if (!have || photoSig(have) !== sig) list = await pullPhotos(uid, id, data.photoCount || 0, dir);
       }
       // 通信している間にこのスマホで書き換えた記録は、次の回に回す
       const now = await tx(store,'readonly', s => s.get(id));
@@ -148,13 +186,14 @@ async function syncOnce() {
         if (!data) { st(store).delete(id); if (kind === 'visit') st('photos').delete(id); return; }
         st(store).put(data); if (list) st('photos').put({id, list});
       });
-      if (data) done[key] = {h: print(data), t: theirs.updated_at, p: sig, n: data.photoCount || 0};
+      if (data) done[key] = {h: print(data), t: theirs.updated_at, p: sig, n: data.photoCount || 0, d: dir};
       else delete done[key];
       changed = true;
     } else continue;
     await keep(); // 途中で切れても、済んだ分はやり直さない
   }
   await keep();
+  localStorage.removeItem('soba-move');
   return changed;
 }
 
@@ -170,7 +209,7 @@ function sync() {
       setSync(`クラウドに保存済み(${new Date().toLocaleTimeString('ja-JP', {hour:'2-digit', minute:'2-digit'})})`);
     } catch (e) {
       console.warn('sync', e);
-      setSync(e.message === 'login' ? 'ログインし直してください。' : 'クラウドに保存できませんでした。記録はこのスマホに残っています。');
+      setSync(e.message === 'login' ? 'ログインし直してください。' : e.message === 'other' ? '別のアカウントの記録があるため、保存を止めています。ログアウトして、ログインし直してください。' : 'クラウドに保存できませんでした。記録はこのスマホに残っています。');
     } finally { syncing = null; loading(false); }
     if (changed) await refresh();
   })();
@@ -187,7 +226,8 @@ const accountCard = () => {
     <button class="btn small" id="account">${s ? '設定' : 'ログイン'}</button></div>`;
 };
 
-const loginError = e => e.code === 'invalid_credentials' || /invalid login/i.test(e.message) ? 'メールアドレスかパスワードが違います。'
+const loginError = e => e.code === 'other_owner' ? 'ログインをやめました。このスマホの記録は、元のアカウントのままです。'
+  : e.code === 'invalid_credentials' || /invalid login/i.test(e.message) ? 'メールアドレスかパスワードが違います。'
   : e.code === 'email_not_confirmed' ? 'メールの確認がまだです。届いたメールのリンクを押してください。'
   : e.status === 429 ? '短い時間に何度も試したため、少し待ってからもう一度お願いします。'
   : 'つながりませんでした。電波を確認して、もう一度お願いします。';
