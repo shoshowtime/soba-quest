@@ -424,6 +424,14 @@ function archive() {
       ${months.map(m => `<h4>${+m}月</h4>${list.filter(v => v.date.slice(5,7) === m).map(v => `<button class="archrow" data-visit="${esc(v.id)}">${thumb(v)}<span><b>${esc(v.label)}</b><small>${+m}/${+v.date.slice(8)}${v.menu ? '・' + esc(v.menu) : ''}</small></span><strong>${stars(v)}</strong></button>`).join('')}`).join('')}</details>`;
   }).join('')}`;
 }
+// ランキング表。1位は大きな写真、2位からは額縁の行。回数と点数は店名の下に必ず1行で出す
+const LAUREL = '<svg class="laurel" viewBox="0 0 24 44" aria-hidden="true"><path d="M20 42C8 36 4 24 8 4" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 4c-4 3-4 6-1 9 3-3 3-6 1-9ZM6 14c-5 0-6 3-5 7 4 0 6-3 5-7Zm1 9c-5 0-6 3-4 7 4-1 6-3 4-7Zm4 8c-5 0-6 3-3 7 4-1 5-4 3-7ZM8 13c5-1 6-4 6-8-5 1-7 4-6 8Zm-1 9c5 0 7-3 7-7-5 0-7 3-7 7Zm3 8c5 0 7-3 7-7-5 0-8 3-7 7Zm5 7c5 0 6-3 6-7-5 1-7 3-6 7Z" fill="currentColor"/></svg>';
+const CROWN = '<svg class="crown" viewBox="0 0 48 32" aria-hidden="true"><path d="M5 26 2 8l12 8L24 2l10 14 12-8-3 18Zm0 2h38v3H5Z" fill="currentColor"/></svg>';
+const rankPic = r => r.pic ? `<img src="${esc(r.pic.photo)}" alt="">` : '<img class="none" src="soba-icon.png" alt="">';
+const rankNums = r => `<span class="nums"><span>${r.count}回</span>${r.avg != null ? `<b>${r.avg.toFixed(1)}<small>点</small></b>` : ''}</span>`;
+const rankBoard = top => `<ol class="board">${top.map((r,i) => i
+  ? `<li><em>${i+1}</em>${rankPic(r)}<div><strong>${esc(r.shop)}</strong>${rankNums(r)}</div></li>`
+  : `<li class="first">${CROWN}<div class="hero">${rankPic(r)}</div><div class="cap"><strong><em>1</em>${esc(r.shop)}</strong>${rankNums(r)}</div></li>`).join('')}</ol>`;
 function renderRank() {
   const list = inPeriod(visits, period, year), top = ranking(list, rankBy);
   const mata = shopList().filter(r => r.mata).sort((a,b) => b.n - a.n);
@@ -431,10 +439,10 @@ function renderRank() {
   $('#v-rank').innerHTML = `<div class="seg">${Object.entries(PERIODS).map(([k,n]) => `<button data-p="${k}" class="${k===period?'on':''}">${n}</button>`).join('')}</div>
     ${period === 'all' ? '' : `<div class="year"><button data-y="-1">‹</button><b>${year}年</b><button data-y="1">›</button></div>`}
     <div class="seg"><button data-s="count" class="${rankBy==='count'?'on':''}">行った回数順</button><button data-s="avg" class="${rankBy==='avg'?'on':''}">平均点順</button></div>
-    <div class="wrapped"><h2>${period === 'all' ? '総合記録' : `${year}年 ${PERIODS[period]}`}</h2>
+    <div class="wrapped"><div class="title">${LAUREL}<h2>${period === 'all' ? '総合記録' : `${year}年 ${PERIODS[period]}`}</h2>${LAUREL}</div>
       <div class="stats"><div><b>${list.length}</b>杯</div><div><b>${new Set(list.map(shopKey)).size}</b>店</div></div>
-      ${top.map((r,i) => `<div class="row"><span><em>${i+1}</em>${esc(r.shop)}</span><span>${r.count}回${r.avg != null ? `・${r.avg}点` : ''}</span></div>`).join('') || '<p>この期間の記録はまだありません。</p>'}
-      ${best ? `<p>最高の一杯<br><b>${esc(best.label)} ${average(best)}点</b></p>` : ''}</div>
+      ${top.length ? rankBoard(top) : '<p>この期間の記録はまだありません。</p>'}
+      ${best ? `<p class="bestbowl"><small>最高の一杯</small><b>${esc(best.label)}</b><span class="nums"><b>${average(best).toFixed(1)}<small>点</small></b></span></p>` : ''}</div>
     <h3>🔁 また食べたいお店</h3>${mata.map(r => `<button class="place" data-mata="${esc(r.key)}"><b>${esc(r.shop)}</b><small>★${r.score}・${r.n}回${r.menu ? '・' + esc(r.menu) : ''}</small></button>`).join('') || '<p class="empty">記録で「また食べたい」にチェックすると、ここに並びます。</p>'}
     ${histogram(list)}
     ${top.length ? '<button class="btn" id="share">画像でシェア</button>' : ''}
@@ -445,6 +453,9 @@ function renderRank() {
   document.querySelectorAll('#v-rank [data-y]').forEach(b => b.onclick = () => { year += +b.dataset.y; renderRank(); });
   document.querySelectorAll('#v-rank [data-s]').forEach(b => b.onclick = () => { rankBy = b.dataset.s; renderRank(); });
   document.querySelectorAll('#v-rank [data-mata]').forEach(b => b.onclick = () => shopPage(b.dataset.mata));
+  // 1位は大きく出すので、見本ではなく元の写真に差し替える
+  const hero = $('#v-rank .hero img');
+  if (top[0]?.pic) fullPhotos(top[0].pic).then(([p]) => { if (p && hero.isConnected) hero.src = p; }).catch(() => {});
   if (top.length) $('#share').onclick = () => shareImage($('#v-rank h2').textContent, list, top);
 }
 
@@ -1080,11 +1091,47 @@ async function visitForm(v, wish, again, draft) {
     d.oncancel = null; d.close(); await refresh();
     const after = progress(visits);
     const undo = async () => { await txAll(store => { store('visits').delete(rec.id); store('photos').delete(rec.id); if (done) store('wishes').put(done); }); await refresh(); };
-    if (!v) feed(before, after, note, undo);
-    else if (after.stage > before.stage) evolved(after);
-    else toast(note || (after.xp > before.xp ? `+${after.xp - before.xp} XP！` : '保存しました。'));
+    const finish = () => {
+      if (!v) feed(before, after, note, undo);
+      else if (after.stage > before.stage) evolved(after);
+      else toast(note || (after.xp > before.xp ? `+${after.xp - before.xp} XP！` : '保存しました。'));
+    };
+    // 点数をつけた時(編集なら点数を変えた時)は、先に評価のグラフを見せる
+    const points = x => JSON.stringify([x?.scores && AXES.map(([k]) => +x.scores[k]), x?.side ?? null]);
+    if (rec.scores && points(v) !== points(rec)) result(visits.find(x => x.id === rec.id) || rec, v ? 'OK' : 'そばをあげる 🍜', finish);
+    else finish();
     navigator.storage?.persist?.();
   };
+}
+
+/* ---------- 評価のレーダーチャート ---------- */
+function radar(v) {
+  const cx = 160, cy = 145, R = 98;
+  const at = (i, n) => { const a = Math.PI/3*i - Math.PI/2; return [cx + Math.cos(a)*R*n/10, cy + Math.sin(a)*R*n/10].map(x => x.toFixed(1)).join(); };
+  const shape = f => AXES.map((_, i) => at(i, f(i))).join(' ');
+  const labels = AXES.map(([k,n], i) => {
+    const full = axisName(v,k,n), chars = [...full], name = chars.length > 8 ? chars.slice(0,7).join('') + '…' : full;
+    // 長い項目名でも、図の外にはみ出さない位置に置く
+    const side = [0,1,1,0,-1,-1][i], out = Math.min(98, 156 - [...name].length*7);
+    return `<text x="${cx + side*out}" y="${[36,72,222,266,222,72][i]}">${esc(name)}</text>`;
+  }).join('');
+  return `<svg class="radar" viewBox="0 0 320 280" role="img" aria-label="${esc(AXES.map(([k,n]) => `${axisName(v,k,n)} ${v.scores[k]}点`).join('、'))}">
+    <g class="web">${[2,4,6,8,10].map(n => `<polygon points="${shape(() => n)}"/>`).join('')}${AXES.map((_, i) => `<path d="M${cx},${cy}L${at(i,10)}"/>`).join('')}</g>
+    <polygon class="area" points="${shape(i => +v.scores[AXES[i][0]])}"/>${labels}</svg>`;
+}
+// いちばん高い点は緑、低い点はオレンジ(全部同じ点なら色は付けない)
+function radarPanel(v) {
+  const all = AXES.map(([k]) => +v.scores[k]), hi = Math.max(...all), lo = Math.min(...all);
+  return `<div class="radarbox">${radar(v)}<dl>${AXES.map(([k,n], i) => `<div class="${hi === lo ? '' : all[i] === hi ? 'hi' : all[i] === lo ? 'lo' : ''}"><dt>${esc(axisName(v,k,n))}</dt><dd>${all[i]}</dd></div>`).join('')}
+    ${v.side != null ? `<div class="wide"><dt>天ぷら・一品</dt><dd>${esc(v.side)}</dd></div>` : ''}</dl></div>`;
+}
+// 評価を保存した直後の結果画面。どの方法で閉じても next に進む
+function result(v, label, next) {
+  const d = $('#dlg'), go = () => { d.oncancel = null; d.close(); next(); };
+  d.innerHTML = `<div class="result"><h2 class="goldbar">評価チャート(${average(v).toFixed(1)})</h2><p><b>${esc(v.label || v.shop)}</b>${v.menu ? `<small>${esc(v.menu)}</small>` : ''}</p>${radarPanel(v)}<button class="btn primary" id="ok">${label}</button></div>`;
+  d.showModal(); d.scrollTop = 0;
+  d.oncancel = e => { e.preventDefault(); go(); };
+  $('#ok').onclick = go;
 }
 
 function evolved(p) {

@@ -97,10 +97,13 @@ function ranking(visits, by = 'count') {
   const m = new Map();
   for (const v of visits) {
     const k = shopKey(v), r = m.get(k) || {shop: v.label || v.shop, days: new Set(), sum: 0, n: 0};
-    r.days.add(v.date); if (v.scores) { r.sum += average(v); r.n++; } m.set(k, r);
+    r.days.add(v.date); if (v.scores) { r.sum += average(v); r.n++; }
+    // 順位表に出す写真は、いちばん点の高い記録のもの
+    if (v.photo && (!r.pic || (average(v) ?? -1) > (average(r.pic) ?? -1))) r.pic = v;
+    m.set(k, r);
   }
   return [...m.values()]
-    .map(r => ({shop: r.shop, count: r.days.size, avg: r.n ? Math.round(r.sum/r.n*10)/10 : null}))
+    .map(r => ({shop: r.shop, count: r.days.size, avg: r.n ? Math.round(r.sum/r.n*10)/10 : null, pic: r.pic || null}))
     .sort((a,b) => by === 'avg' ? (b.avg ?? 0) - (a.avg ?? 0) || b.count - a.count : b.count - a.count || (b.avg ?? 0) - (a.avg ?? 0))
     .slice(0, 10);
 }
