@@ -77,7 +77,7 @@ function setPanel() {
     <h3>データのバックアップ</h3><p class="note">ログインしていない時、記録はこのスマホの中だけに保存されます。クラウドに保存していても、ときどき書き出して保管してください。</p>
     <p class="note">${backupStatus()}<br><span id="persist"></span></p>
     <button class="btn" id="export">バックアップを書き出す</button><label class="btn">バックアップを読み込む<input type="file" id="import" accept="application/json,.json" hidden></label><label class="btn">ファイルの中身を確認<input type="file" id="verify" accept="application/json,.json" hidden></label>
-    <h3>クレジット</h3><p class="note">起動時の声: VOICEVOX:春日部つむぎ</p>`;
+    <h3>クレジット</h3><p class="note">起動時の声: VOICEVOX:春日部つむぎ</p><p class="note">エリア名・住所: © OpenStreetMap contributors</p>`;
 }
 
 function renderGal() {

@@ -614,6 +614,40 @@ const nominatim = async (path, params) => {
   if (!res.ok) throw new Error(res.status);
   return res.json();
 };
+// エリアはお店の場所(緯度・経度)から自動で入れる。同じ場所は1回だけ調べる
+const areaCache = new Map();
+async function areaAt(loc) {
+  const key = `${loc.lat.toFixed(4)},${loc.lng.toFixed(4)}`;
+  if (!areaCache.has(key)) {
+    const r = await nominatim('reverse', {lat:loc.lat, lon:loc.lng, zoom:'18'});
+    areaCache.set(key, areaOf(r.address));
+  }
+  return areaCache.get(key);
+}
+// エリアが空の記録を、あとから少しずつ埋める(地図サービスの決まりで1秒に1回まで)
+const areaTried = new Set();
+let areaFilling = false;
+async function fillAreas() {
+  if (areaFilling || !navigator.onLine) return;
+  const rows = visits.filter(v => v.loc && !v.area && !areaTried.has(v.id)).slice(0, 20);
+  if (!rows.length) return;
+  areaFilling = true;
+  const found = new Map();
+  try {
+    for (const v of rows) {
+      areaTried.add(v.id);
+      const area = await areaAt(v.loc);
+      if (area) found.set(v.id, area);
+      await new Promise(ok => setTimeout(ok, 1100));
+    }
+  } catch { /* 次に開いた時にやり直す */ }
+  areaFilling = false;
+  // 調べている間に直された記録は、今の内容を使う
+  const done = visits.filter(v => found.has(v.id) && !v.area);
+  if (!done.length) return;
+  await txAll(s => done.forEach(v => s('visits').put({...stored(v), area: found.get(v.id)})));
+  await refresh();
+}
 function locationPicker(box, onPick) {
   let here = myPos || null;
   box.hidden = false;
@@ -633,8 +667,9 @@ function locationPicker(box, onPick) {
       // Google の住所は保存しない。お店にいる時だけ、自分の現在地から住所を入れる
       const picked = {...p, address:'', area:''};
       onPick(picked, here);
+      areaAt(p).then(area => area && onPick({...picked, area}, here, true)).catch(() => {});
       if (!here || here.acc > STAMP_ACCURACY || meters(here, p) > STAMP_METERS) return;
-      try { const r = await nominatim('reverse', {lat:here.lat, lon:here.lng, zoom:'18'}); onPick({...picked, address: formatAddress(r.address), area: areaOf(r.address)}, here, true); }
+      try { const r = await nominatim('reverse', {lat:here.lat, lon:here.lng, zoom:'18'}); onPick({...picked, address: formatAddress(r.address)}, here, true); }
       catch { toast('住所を取得できませんでした。手で入力してください。'); }
     });
   };
@@ -820,7 +855,7 @@ async function visitForm(v, wish, again, draft) {
   const nameField = `<label>店名<input name="shop" required list="shops" value="${esc(cur.shop)}"><datalist id="shops">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>`;
   const placeFields = `<label>支店名(チェーン店のとき)<input name="branch" value="${esc(cur.branch || '')}" placeholder="例: 神田店"></label>
     <label>住所<input name="address" value="${esc(cur.address || '')}" placeholder="ロケーションで自動入力"></label>
-    <label>エリア<input name="area" value="${esc(cur.area)}" placeholder="例: 神田"></label>`;
+    <label>エリア<input name="area" value="${esc(cur.area)}" placeholder="お店の場所から自動で入ります"></label>`;
   const fold = (title, body, open = false, id = '') => `<details class="more" ${id ? `id="${id}"` : ''} ${open ? 'open' : ''}><summary>${title}</summary>${body}</details>`;
   d.innerHTML = `<form class="record">${xClose('cancel')}<h2>${v ? '記録を編集' : again ? `また来た！ ${visitsOf(shopKey(again)).length + 1}回目` : 'そばを記録'}</h2>
     ${again ? `<p class="note"><b>${esc(again.label)}</b></p>` : ''}
@@ -841,7 +876,7 @@ async function visitForm(v, wish, again, draft) {
     <button type="button" class="btn small addextra" id="addextra">＋ 大盛り・薬味などを追加</button>
     <p class="sumline" id="sum" hidden></p>
     ${v ? '' : '<button type="button" class="btn stampbtn" id="gps">お店にいる今、現地スタンプを押す</button>'}
-    ${again ? fold('🏠 お店の情報を直す', nameField + placeFields) : fold('🏠 支店・住所・エリア', placeFields, !!v)}
+    ${again ? fold('🏠 お店の情報を直す', nameField + placeFields) : fold(`🏠 支店・住所・エリア<span id="areashow">${cur.area ? `: ${esc(cur.area)}` : ''}</span>`, placeFields, !!v)}
     <label class="check rate"><input type="checkbox" id="rate" name="rate" ${(v ? cur.scores : !again) ? 'checked' : ''}>点数とレビューも書く</label><div id="ratebox">
     ${Speech ? '<button type="button" class="btn stampbtn" id="voice" aria-pressed="false">🎤 話して評価する</button><p class="note" id="heard">例:「香り8点、つゆは7点。のどごしが最高だった」</p>' : '<p class="note">キーボードのマイクを使うと、レビューを声で書けます。</p>'}
     <p class="note">香り・味わいは、そばの評価です。</p>
@@ -880,7 +915,19 @@ async function visitForm(v, wish, again, draft) {
   };
   d.oncancel = e => { if (!leave()) e.preventDefault(); };
   let dateTouched = false;
-  form.elements.date.oninput = () => dateTouched = true;
+  // エリアの自動入力。自分で書いたエリアは上書きしない
+  let autoArea = '', areaFrom = '', areaPos = null;
+  const showArea = () => { const el = $('#areashow'); if (el) el.textContent = form.elements.area.value ? `: ${form.elements.area.value}` : ''; };
+  const setArea = (area, from) => {
+    const el = form.elements.area;
+    if (!area || (el.value && el.value !== autoArea)) return;
+    el.value = autoArea = area; areaFrom = from; showArea();
+  };
+  const dropArea = from => {
+    const el = form.elements.area;
+    if (areaFrom === from && el.value === autoArea) { el.value = autoArea = areaFrom = ''; showArea(); }
+  };
+  form.elements.date.oninput = () => { dateTouched = true; if (form.elements.date.value !== today()) dropArea('gps'); };
   let extraCount = 0;
   const extraRows = () => [...form.querySelectorAll('.extrarow')].map(r => ({name: r.children[0].value.trim(), price: r.children[1].value.trim()})).filter(x => x.name || x.price);
   const addExtra = (name = '', price = '', i = extraCount) => {
@@ -928,6 +975,9 @@ async function visitForm(v, wish, again, draft) {
       nameBox.value = last?.special || ''; label();
     }
     if (v || again) return;
+    // 前に記録した同じ店があれば、そのエリアを使う
+    const before = visits.filter(x => x.area && norm(x.shop) === name && norm(x.branch) === br).sort((a,b) => b.created - a.created)[0];
+    if (areaFrom !== 'picker') { if (before) { if (areaFrom === 'gps') dropArea('gps'); setArea(before.area, 'shop'); } else dropArea('shop'); }
     // 同じ名前の店が2か所以上あるときは、どれかを選んでもらう
     const spots = shopList().filter(r => r.loc && norm(r.latest.shop) === name && norm(r.latest.branch) === br);
     $('#whichbox').hidden = spots.length < 2;
@@ -1005,7 +1055,7 @@ async function visitForm(v, wish, again, draft) {
     for (const file of files.slice(0, MAX_PHOTOS - photos.length)) {
       try {
         const taken = v || dateTouched || photos.length ? '' : await takenDate(file);
-        if (taken && !dateTouched) { form.elements.date.value = taken; if (taken !== today()) toast('写真の撮影日を入れました。'); }
+        if (taken && !dateTouched) { form.elements.date.value = taken; if (taken !== today()) { dropArea('gps'); toast('写真の撮影日を入れました。'); } }
         photos.push(await shrink(file)); thumbs(); touch();
       } catch { failed++; }
     }
@@ -1015,9 +1065,10 @@ async function visitForm(v, wish, again, draft) {
   if ($('#locbtn')) $('#locbtn').onclick = () => locationPicker($('#picker'), (p, here, addressOnly) => {
     if (addressOnly && (!picked || picked.name !== p.name || form.elements.shop.value !== p.name)) return;
     picked = p;
-    if (!addressOnly) { form.elements.shop.value = p.name; form.elements.branch.value = p.branch || ''; form.elements.shop.onchange(); }
-    form.elements.address.value = p.address || '';
-    if (p.area) form.elements.area.value = p.area;
+    if (!addressOnly) { areaFrom = ''; form.elements.shop.value = p.name; form.elements.branch.value = p.branch || ''; form.elements.shop.onchange(); }
+    if (!addressOnly || p.address) form.elements.address.value = p.address || '';
+    if (!addressOnly) { form.elements.area.value = autoArea = areaFrom = ''; showArea(); }
+    else if (p.area) { dropArea('shop'); dropArea('gps'); setArea(p.area, 'picker'); }
     touch();
     // お店の近くにいれば、そのまま現地スタンプの対象にする
     if (here && here.acc <= STAMP_ACCURACY && !v) { gps = here; if (meters(here, p) <= STAMP_METERS) $('#gps').textContent = 'お店の近くにいます(現地スタンプ対象)'; }
@@ -1029,6 +1080,17 @@ async function visitForm(v, wish, again, draft) {
       b.textContent = gps.acc <= STAMP_ACCURACY ? '現在地を取得しました' : '位置があいまいです。もう一度押してください';
     } catch { gps = null; b.textContent = '取得できません。もう一度押す'; }
   };
+
+  // 書き始めたら、行きたい店の場所か現在地からエリアを入れる
+  form.elements.area.oninput = () => { areaFrom = ''; showArea(); };
+  if (!v && !again && !draft) {
+    if (wish?.loc) areaAt(wish.loc).then(a => setArea(a, 'picker')).catch(() => {});
+    else getPos().then(async p => {
+      if (p.acc > 500) return;
+      const a = await areaAt(p);
+      if (form.isConnected && !areaFrom && form.elements.date.value === today()) { areaPos = p; setArea(a, 'gps'); }
+    }).catch(() => {});
+  }
 
   // 下書きの続き、または近くの行ったお店を出す
   const applyDraft = () => {
@@ -1116,6 +1178,8 @@ async function visitForm(v, wish, again, draft) {
       else note = '登録された店の場所から離れているので、スタンプは付きません。';
     }
     if (gid && rec.loc) rec.loc = {...rec.loc, gid};
+    // 現在地から入れたエリアが、お店の場所と離れていたら、お店の場所から入れ直す
+    if (areaFrom === 'gps' && rec.area === autoArea && rec.loc && meters(rec.loc, areaPos) > 500) rec.area = '';
     const before = progress(visits), rankBefore = sobaRank(visits).i;
     const done = !v && (wish ? wished : wishes.find(w => norm(w.name) === norm(shop) && (!w.loc || !rec.loc || meters(w.loc, rec.loc) <= STAMP_METERS)));
     try {
@@ -1603,13 +1667,13 @@ function show(name) {
   $('#galbtn')?.classList.toggle('on', name === 'gal');
   ({book: renderBook, gal: renderGal, rank: renderRank, wish: renderWish, friends: renderFriends, map: () => {}})[name]();
 }
-async function refresh() { await reload(); renderHud(); me?.setHtml(meHtml()); pins(); noLocButton(); show(view); syncSoon(); locateShops(); }
+async function refresh() { await reload(); renderHud(); me?.setHtml(meHtml()); pins(); noLocButton(); show(view); syncSoon(); locateShops(); fillAreas(); }
 
 (async () => {
   const intro = splash();
   try { db = await open(); }
   catch { document.body.textContent = 'このブラウザでは記録を保存できません。通常モードの Chrome で開いてください。'; return; }
-  await migrate(); await reload(); renderHud(); noLocButton(); initMap().then(() => { locateShops(); refreshGoogleLocs(); });
+  await migrate(); await reload(); renderHud(); noLocButton(); initMap().then(() => { locateShops(); refreshGoogleLocs(); fillAreas(); });
   navigator.storage?.persist?.();
   document.querySelectorAll('nav [data-v]').forEach(b => b.onclick = () => show(b.dataset.v));
   $('#add').onclick = () => visitForm();
