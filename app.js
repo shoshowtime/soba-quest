@@ -118,30 +118,36 @@ function shopList() {
   }
   return [...m.values()].map(r => ({...r, score: r.rated ? (r.sum/r.rated).toFixed(1) : '—'}));
 }
-const mapsLink = (name, loc) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name} ${loc.lat},${loc.lng}`)}`;
+const mapsLink = (name, loc) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name} ${loc.lat},${loc.lng}`)}${loc.gid ? `&query_place_id=${encodeURIComponent(loc.gid)}` : ''}`;
+const mapView = (p, zoom) => { map?.setCenter({lat:p.lat, lng:p.lng}); map?.setZoom(zoom); };
+const mapCenter = () => { const c = map.getCenter(); return {lat:c.lat(), lng:c.lng()}; };
+let info, drawn = [];
+function popup(el, pos) {
+  info.setContent(el); info.setPosition({lat:pos.lat, lng:pos.lng}); info.open(map);
+}
 
 const markers = new Map();
 function pins() {
   if (!map) return;
-  layer.clearLayers(); markers.clear();
+  drawn.forEach(m => m.remove()); drawn = []; markers.clear(); info.close();
   shopList().filter(r => r.loc).forEach(r => {
-    const icon = L.divIcon({className:'', html:`<div class="scorepin ${r.score >= 8 ? 'great' : ''}">${r.score}</div>`, iconSize:[44,36], iconAnchor:[22,36], popupAnchor:[0,-34]});
     const el = document.createElement('div');
     el.innerHTML = `<b>${esc(r.shop)}</b><br>自分の評価 ${r.score} 点(${r.n}回)${r.address ? `<br>${esc(r.address)}` : ''}<br><button class="btn small">記録を見る</button> <a class="btn small" href="${mapsLink(r.shop, r.loc)}" target="_blank" rel="noopener">道順</a>`;
     el.querySelector('button').onclick = () => shopPage(r.key);
-    markers.set(r.key, L.marker([r.loc.lat, r.loc.lng], {icon, zIndexOffset:500}).bindPopup(el).addTo(layer));
+    const open = () => popup(el, r.loc);
+    drawn.push(htmlMarker(map, r.loc, {html:`<div class="scorepin ${r.score >= 8 ? 'great' : ''}">${r.score}</div>`, size:[44,36], anchor:[22,36], z:3, onClick:open}));
+    markers.set(r.key, {open});
   });
   wishes.filter(w => w.loc).forEach(w => {
-    const icon = L.divIcon({className:'', html:`<div class="iconpin">${iconHtml(iconOf(w))}</div>`, iconSize:[36,42], iconAnchor:[18,42], popupAnchor:[0,-40]});
     const el = document.createElement('div');
     el.innerHTML = `<b>${esc(w.name)}</b><br>行きたい店${w.note ? `<br>${esc(w.note)}` : ''}<br><button class="btn small">編集</button> <a class="btn small" href="${mapsLink(w.name, w.loc)}" target="_blank" rel="noopener">道順</a>${safeUrl(w.url) ? ` <a class="btn small" href="${esc(w.url)}" target="_blank" rel="noopener">リンク</a>` : ''}`;
     el.querySelector('button').onclick = () => wishForm(w);
-    L.marker([w.loc.lat, w.loc.lng], {icon}).bindPopup(el).addTo(layer);
+    drawn.push(htmlMarker(map, w.loc, {html:`<div class="iconpin">${iconHtml(iconOf(w))}</div>`, size:[36,42], anchor:[18,42], z:2, onClick:() => popup(el, w.loc)}));
   });
 }
 
 /* ---------- 場所のないお店を地図に載せる ---------- */
-const NOLOC = 'soba-noloc';  // 調べても分からなかった店(住所が変わるまで調べ直さない)
+const NOLOC = 'soba-noloc2';  // 調べても分からなかった店(住所が変わるまで調べ直さない)
 const tried = () => { try { return JSON.parse(localStorage.getItem(NOLOC)) || {}; } catch { return {}; } };
 const noLoc = () => shopList().filter(r => !r.loc);
 // 住所は国土地理院の住所検索で調べる(番地のない住所は大まかすぎるので使わない)
@@ -156,15 +162,14 @@ async function geoAddress(address) {
 }
 // 住所がない店は店名で調べる。同じ名前の店が何か所もある時は決めつけない
 async function geoName(r) {
-  const name = r.latest.shop, list = (await nominatim('search', {q: `${name} ${r.latest.branch || ''}`.trim(), countrycodes:'jp', limit:'10'}))
-    .filter(x => ['amenity','shop'].includes(x.category) && x.name && sameName(x.name, name)).map(x => ({lat: +x.lat, lng: +x.lon}));
-  return list.length && list.every(p => meters(p, list[0]) <= 300) ? list[0] : null;
+  const name = r.latest.shop, list = (await gSearch(`${name} ${r.latest.branch || ''}`.trim())).filter(x => sameName(x.name, name));
+  return list.length && list.every(p => meters(p, list[0]) <= 300) ? gLoc(list[0]) : null;
 }
 // お店の全記録に場所を書き込む
 async function setShopLoc(key, loc) {
   const list = visitsOf(key).filter(v => !v.loc);
   if (!list.length) return;
-  await txAll(s => list.forEach(v => s('visits').put({...stored(v), loc: {lat: loc.lat, lng: loc.lng}, address: v.address || loc.address || ''})));
+  await txAll(s => list.forEach(v => s('visits').put({...stored(v), loc: gLoc(loc), address: v.address || ''})));
 }
 let locating = false;
 async function locateShops() {
@@ -211,7 +216,7 @@ function placeShop(key) {
   if (!d.open) d.showModal();
   d.scrollTop = 0; d.oncancel = null;
   $('#close').onclick = () => d.close();
-  const done = async loc => { await setShopLoc(key, loc); d.close(); await refresh(); show('map'); map?.setView([loc.lat, loc.lng], 17); toast('地図に載せました。'); };
+  const done = async loc => { await setShopLoc(key, loc); d.close(); await refresh(); show('map'); mapView(loc, 17); toast('地図に載せました。'); };
   $('#onmap').onclick = () => { d.close(); pickOnMap(r.shop, done); };
   locationPicker($('#picker'), (p, here, addressOnly) => { if (!addressOnly) done(p); });
   $('#q').value = `${r.latest.shop} ${r.latest.branch || ''}`.trim();
@@ -222,7 +227,7 @@ function pickOnMap(name, done) {
   $('#pickbar')?.remove();
   $('#v-map').insertAdjacentHTML('beforeend', `<div id="pickbar"><i aria-hidden="true">📍</i><div><b>${esc(name)}</b><small>地図を動かして、ピンをお店に合わせてね</small><button type="button" class="btn small" id="pickno">やめる</button><button type="button" class="btn small primary" id="pickok">ここにする</button></div></div>`);
   $('#pickno').onclick = () => $('#pickbar').remove();
-  $('#pickok').onclick = () => { const c = map.getCenter(); $('#pickbar').remove(); done({lat: c.lat, lng: c.lng}); };
+  $('#pickok').onclick = () => { const c = mapCenter(); $('#pickbar').remove(); done(c); };
 }
 
 // 地図の下の一覧: 自分の点数が高い順
@@ -237,18 +242,27 @@ function scoreList() {
     const r = list[+b.dataset.i];
     d.close();
     if (!r.loc) return placeShop(r.key);
-    map?.setView([r.loc.lat, r.loc.lng], 17);
-    markers.get(r.key)?.openPopup();
+    mapView(r.loc, 17);
+    markers.get(r.key)?.open();
   });
 }
 
-function initMap() {
-  if (!window.L) { $('#mapmsg').hidden = false; $('#mapmsg').textContent = '地図を読み込めません。電波のある場所で開き直してください。記録はそのまま使えます。'; return; }
-  map = L.map('map', {zoomControl:false}).setView([35.681, 139.767], 13);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
-  layer = L.layerGroup().addTo(map);
+async function initMap() {
+  const fail = text => { $('#mapmsg').hidden = false; $('#mapmsg').textContent = text; };
+  window.gm_authFailure = () => fail('Google マップを表示できません(キーの設定を確認してください)。記録はそのまま使えます。');
+  try {
+    await loadGoogle();
+    map = newMap($('#map'), {lat:35.681, lng:139.767}, 13);
+  } catch (e) { return fail(gError(e, '地図を読み込めません。電波のある場所で開き直してください。記録はそのまま使えます。')); }
+  info = new google.maps.InfoWindow({pixelOffset: new google.maps.Size(0, -34)});
   // 長押し(パソコンでは右クリック)でピンを置く
-  map.on('contextmenu', e => wishForm(null, {loc: {lat:e.latlng.lat, lng:e.latlng.lng}}));
+  let timer;
+  const stop = () => clearTimeout(timer), drop = p => { stop(); if (!$('#dlg').open && !$('#pickbar')) wishForm(null, {loc: {lat:p.lat(), lng:p.lng()}}); };
+  map.addListener('contextmenu', e => drop(e.latLng));
+  map.addListener('mousedown', e => { stop(); timer = setTimeout(() => drop(e.latLng), 700); });
+  ['mouseup','dragstart','zoom_changed','click'].forEach(n => map.addListener(n, stop));
+  $('#map').addEventListener('touchstart', e => { if (e.touches.length > 1) setTimeout(stop); }, {passive:true});
+  pins();
   locate(false);
 }
 
@@ -256,17 +270,14 @@ const getPos = () => new Promise((ok, ng) => {
   if (!navigator.geolocation) return ng(new Error('unsupported'));
   navigator.geolocation.getCurrentPosition(p => ok({lat:p.coords.latitude, lng:p.coords.longitude, acc:p.coords.accuracy}), ng, {enableHighAccuracy:true, timeout:10000});
 });
-function meIcon() {
-  const p = progress(visits);
-  return L.divIcon({className:'me', html: gal(p.stage, p.branch, 40, true), iconSize:[46,46], iconAnchor:[23,23]});
-}
+const meHtml = () => { const p = progress(visits); return gal(p.stage, p.branch, 40, true); };
 async function locate(loud) {
   try {
     myPos = await getPos();
     if (!map) return;
-    if (me) me.remove();
-    me = L.marker([myPos.lat, myPos.lng], {icon: meIcon()}).addTo(map);
-    map.setView([myPos.lat, myPos.lng], 15);
+    me?.remove();
+    me = htmlMarker(map, myPos, {html: meHtml(), cls:'me', size:[46,46], anchor:[23,23], z:4});
+    mapView(myPos, 15);
   } catch { if (loud) toast('現在地を取得できません。位置情報の許可を確認してください。'); }
 }
 
@@ -464,19 +475,10 @@ function download(blob, name) {
 }
 
 /* ---------- ギャルに聞く ---------- */
-// 地図の中心の周りを OpenStreetMap で検索(送るのは中心の座標だけ)
-// 地図データに載っている公式サイトと写真
-const shopExtra = t => ({url: safeUrl(t?.website || t?.['contact:website'] || ''), img: /^https:\/\/\S+\.(jpe?g|png|webp)$/i.test(t?.image || '') ? t.image : ''});
+// 地図の中心の周りを Google で検索(送るのは中心の座標だけ)
 async function findSoba(center, radius) {
-  const around = `(around:${radius},${center.lat.toFixed(4)},${center.lng.toFixed(4)})`;
-  const q = `[out:json][timeout:20];(nwr${around}[amenity~"^(restaurant|fast_food)$"][cuisine~"soba"];nwr${around}[amenity~"^(restaurant|fast_food)$"][name~"そば|蕎麦"];);out center 200;`;
-  const res = await fetch('https://overpass-api.de/api/interpreter', {method:'POST', body: new URLSearchParams({data:q}), signal: AbortSignal.timeout(25000)});
-  if (!res.ok) throw new Error(res.status);
-  return (await res.json()).elements.map(e => ({
-    name: e.tags?.name, lat: e.lat ?? e.center?.lat, lng: e.lon ?? e.center?.lon,
-    cuisine: e.tags?.cuisine || '', hours: e.tags?.opening_hours || '', tags: e.tags || {},
-    ...shopExtra(e.tags),
-  })).filter(s => s.name && Number.isFinite(s.lat) && !/中華そば|支那そば|油そば|焼きそば|焼そば|まぜそば|ラーメン/.test(s.name) && !/ramen|chinese/.test(s.cuisine));
+  return (await gSearch('そば 蕎麦', {center, radius, restrict:true}))
+    .filter(s => meters(center, s) <= radius && !/中華そば|支那そば|油そば|焼きそば|焼そば|まぜそば|ラーメン/.test(s.name));
 }
 
 // 同じ名前で近い店だけを「行った」とする(近くの別のそば屋は勧める)
@@ -499,13 +501,13 @@ async function askGal(useMap) {
   try {
     let center, from = '現在地';
     if (!useMap) {
-      try { center = myPos = await getPos(); map.setView([center.lat, center.lng], 15); }
+      try { center = myPos = await getPos(); mapView(center, 15); }
       catch { toast('現在地が取れないので、地図の中心で探します。'); }
     }
-    if (!center) { const c = map.getCenter(); center = {lat:c.lat, lng:c.lng}; from = '地図の中心'; }
+    if (!center) { center = mapCenter(); from = '地図の中心'; }
     let found = [], radius = 1000;
     for (radius of [1000, 3000]) {
-      const near = wishes.filter(w => w.loc && meters(center, w.loc) <= radius).map(w => ({name:w.name, ...w.loc, wish:true, url:w.url, hours:''}));
+      const near = wishes.filter(w => w.loc && meters(center, w.loc) <= radius).map(w => ({name:w.name, ...w.loc, wish:true, url:w.url}));
       const names = new Set(near.map(s => norm(s.name)));
       found = [...near, ...(await findSoba(center, radius)).filter(s => !names.has(norm(s.name)))].filter(s => !visited(s));
       if (found.length) break;
@@ -513,7 +515,7 @@ async function askGal(useMap) {
     if (!found.length) return toast('この辺りでは、まだ行っていないそば屋が見つかりませんでした。地図を動かして試してください。');
     arrange(found, center);
     suggest(found, 0, center, from);
-  } catch { toast('お店を探せませんでした。電波を確認して、少し待ってからもう一度どうぞ。'); }
+  } catch (e) { toast(gError(e, 'お店を探せませんでした。電波を確認して、少し待ってからもう一度どうぞ。')); }
   finally { loading(false); b.disabled = false; }
 }
 
@@ -562,7 +564,7 @@ function suggest(list, i, center, from) {
     <button class="btn small" id="next" ${list.length > 1 ? '' : 'hidden'}>別の店は？</button>
     ${from === '現在地' ? '<button class="btn small" id="bymap">地図の場所で探す</button>' : ''}
     <div class="seg modes">${Object.entries(SUGGEST).map(([k,n]) => `<button data-mode="${k}" class="${suggestMode===k?'on':''}">${n}</button>`).join('')}</div>
-    <p class="note">お店の情報は © OpenStreetMap の協力者によるものです。行く前に営業しているか確認してね。</p>`;
+    <p class="note">お店の情報は <span translate="no">Google Maps</span> によるものです。行く前に営業しているか確認してね。</p>`;
   if (!d.open) d.showModal();
   d.scrollTop = 0; d.oncancel = null;
   $('#close').onclick = () => d.close();
@@ -597,12 +599,17 @@ function suggest(list, i, center, from) {
     }],
     ['名物はなに？', () => {
       say('ごめ〜んまじで🙏🥺 ここの名物、うちガチで知らんのよ〜！テキトー言うのはダサいから、一緒にググろ🔍✨');
-      $('#chat').insertAdjacentHTML('beforeend', `<a class="btn small" href="https://www.google.com/search?q=${encodeURIComponent(`${s.name} ${s.tags?.['addr:city'] || ''} そば おすすめ メニュー`)}" target="_blank" rel="noopener">おすすめメニューを検索</a>`);
+      $('#chat').insertAdjacentHTML('beforeend', `<a class="btn small" href="https://www.google.com/search?q=${encodeURIComponent(`${s.name} そば おすすめ メニュー`)}" target="_blank" rel="noopener">おすすめメニューを検索</a>`);
       top();
     }],
-    ['どんなお店？', () => {
-      say([s.hours ? `営業時間は「${s.hours}」らしいよ⏰ チェックしたうち、えらくね？` : '営業時間、載ってなくてぴえん🥲 閉まってたら萎えるから行く前に見てこ！',
-        sister ? `てか別の店舗は★${sister.score}(${sister.n}回)つけてたじゃん！覚えてるうちすごくない？📝` : 'うちら初見のお店じゃん！行ったら経験値爆上がりでアツすぎ📈🔥'].join(' '));
+    ['どんなお店？', async () => {
+      $('#replies').innerHTML = '';
+      const mine = sister ? `てか別の店舗は★${sister.score}(${sister.n}回)つけてたじゃん！覚えてるうちすごくない？📝` : 'うちら初見のお店じゃん！行ったら経験値爆上がりでアツすぎ📈🔥';
+      let text = '営業時間、調べられなくてぴえん🥲 閉まってたら萎えるから行く前に見てこ！', html = '';
+      if (s.gid) try { const g = await gDetails(s.gid); html = gInfoHtml(g); text = 'Googleの情報、持ってきたよ〜🔍✨ 下見てみ！'; } catch {}
+      if (!$('#chat')) return;
+      say(`${text} ${mine}`);
+      if (html) $('#chat').insertAdjacentHTML('beforeend', html);
       top();
     }],
     ['行く！', () => {
@@ -610,7 +617,7 @@ function suggest(list, i, center, from) {
       say('きゃ〜〜決まり！！🎉 テンアゲすぎる〜💕 食べたら秒で写真撮ってよ？うちにも見せなかったら病むから📸');
       $('#replies').innerHTML = '';
       route();
-      if (!s.wish) tx('wishes','readwrite', st => st.put({id:uid(), created:Date.now(), name:s.name, url:'', note:GAL_PICK, loc:{lat:s.lat, lng:s.lng}}))
+      if (!s.wish) tx('wishes','readwrite', st => st.put({id:uid(), created:Date.now(), name:s.name, url:'', note:GAL_PICK, loc:gLoc(s)}))
         .then(async () => { s.wish = true; await reload(); pins(); syncSoon(); say('てか「行きたい」にメモって地図にピンも立てといた📍 うち仕事早すぎん？神じゃん？😎✨'); });
     }],
   ]);
@@ -634,17 +641,11 @@ const nominatim = async (path, params) => {
   if (!res.ok) throw new Error(res.status);
   return res.json();
 };
-async function searchPlaces(q, near) {
-  const box = near ? {viewbox: [near.lng-.05, near.lat+.05, near.lng+.05, near.lat-.05].join(',')} : {};
-  return (await nominatim('search', {q, limit:'15', ...box})).map(r => ({
-    name: r.name || r.display_name.split(',')[0], lat: +r.lat, lng: +r.lon, address: formatAddress(r.address), area: areaOf(r.address)}));
-}
-
 function locationPicker(box, onPick) {
   let here = myPos || null;
   box.hidden = false;
   box.innerHTML = `<div class="findrow"><input id="q" placeholder="店名で検索(例: 神田まつや)"><button type="button" class="btn small" id="qgo">検索</button></div>
-    <p class="note" id="qmsg">近くのお店を探しています…</p><div id="qlist"></div><p class="note">© OpenStreetMap の協力者の情報です。出ないお店は、手で入力してください。</p>`;
+    <p class="note" id="qmsg">近くのお店を探しています…</p><div id="qlist"></div><p class="note">お店の情報: <span translate="no">Google Maps</span>。出ないお店は、手で入力してください。</p>`;
   const msg = t => { const el = box.querySelector('#qmsg'); if (el) el.textContent = t; };
   let run = 0;
   const show = (list, empty) => {
@@ -656,9 +657,11 @@ function locationPicker(box, onPick) {
     el.querySelectorAll('.place').forEach(b => b.onclick = async () => {
       const p = list[+b.dataset.i];
       box.hidden = true; box.innerHTML = '';
-      onPick(p, here);
-      if (p.address) return;
-      try { const r = await nominatim('reverse', {lat:p.lat, lon:p.lng, zoom:'18'}); onPick({...p, address: formatAddress(r.address), area: areaOf(r.address)}, here, true); }
+      // Google の住所は保存しない。お店にいる時だけ、自分の現在地から住所を入れる
+      const picked = {...p, address:'', area:''};
+      onPick(picked, here);
+      if (!here || here.acc > STAMP_ACCURACY || meters(here, p) > STAMP_METERS) return;
+      try { const r = await nominatim('reverse', {lat:here.lat, lon:here.lng, zoom:'18'}); onPick({...picked, address: formatAddress(r.address), area: areaOf(r.address)}, here, true); }
       catch { toast('住所を取得できませんでした。手で入力してください。'); }
     });
   };
@@ -666,8 +669,8 @@ function locationPicker(box, onPick) {
     const q = box.querySelector('#q').value.trim();
     if (!q) return;
     const id = ++run; msg('検索中…');
-    try { const list = await searchPlaces(q, here); if (id === run) show(list, '見つかりませんでした。'); }
-    catch { if (id === run) msg('検索できませんでした。少し待ってからもう一度どうぞ。'); }
+    try { const list = await gSearch(q, here ? {center: here} : {}); if (id === run) show(list, '見つかりませんでした。'); }
+    catch (e) { if (id === run) msg(gError(e, '検索できませんでした。少し待ってからもう一度どうぞ。')); }
   };
   box.querySelector('#qgo').onclick = search;
   box.querySelector('#q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); search(); } };
@@ -675,45 +678,33 @@ function locationPicker(box, onPick) {
     const id = ++run;
     try { here = myPos = await getPos(); } catch { if (id === run) msg('現在地が取れません。店名で検索してください。'); return; }
     try {
-      const list = (await findSoba(here, 500)).map(p => {
-        const t = p.tags, num = [t['addr:block_number'], t['addr:housenumber']].filter(Boolean).join('-');
-        // 番地まで登録されている時だけ使い、なければ座標から調べる
-        const address = t['addr:full'] || (num && t['addr:city'] ? formatAddress({state:t['addr:province'], city:t['addr:city'], suburb:t['addr:suburb'], quarter:t['addr:quarter'], neighbourhood:t['addr:neighbourhood'], house_number:num}) : '');
-        return {name:p.name, branch:t['branch:ja'] || t.branch || '', lat:p.lat, lng:p.lng, address, area:t['addr:suburb'] || ''};
-      });
-      if (id === run) show(list, '500m以内にそば屋の登録がありません。店名で検索してください。');
-    } catch { if (id === run) msg('近くのお店を取得できません。店名で検索してください。'); }
+      const list = await findSoba(here, 500);
+      if (id === run) show(list, '500m以内にそば屋が見つかりません。店名で検索してください。');
+    } catch (e) { if (id === run) msg(gError(e, '近くのお店を取得できません。店名で検索してください。')); }
   })();
 }
 
 /* ---------- 行きたい店 ---------- */
 const dist = m => m < 1000 ? Math.round(m) + 'm' : (m/1000).toFixed(1) + 'km';
-/* ---------- 行きたいお店を探す(OpenStreetMap) ---------- */
+/* ---------- 行きたいお店を探す(Google) ---------- */
 let found = {q:'', list:[], title:'', busy:false};
-// 店名ならその店を、駅名や町名ならその周りのそば屋を探す
+// 店名・駅名・町名を、そば屋に絞って探す
 async function searchSoba(q) {
-  const rows = await nominatim('search', {q, countrycodes:'jp', limit:'15', extratags:'1'});
-  const eats = rows.filter(r => ['restaurant','fast_food','cafe'].includes(r.type))
-    .map(r => ({name: r.name || r.display_name.split(',')[0], lat: +r.lat, lng: +r.lon, note: formatAddress(r.address), address: formatAddress(r.address), ...shopExtra(r.extratags)}));
-  const place = rows[0] && !['restaurant','fast_food','cafe'].includes(rows[0].type) ? {lat: +rows[0].lat, lng: +rows[0].lon, name: rows[0].name || q} : null;
-  if (!place) return {list: eats, title: eats.length ? `「${q}」のお店` : ''};
-  const near = await sobaAround(place, place.name);
-  const seen = new Set(near.list.map(s => norm(s.name)));
-  // 町名と同じ言葉の店(例: 神田まつや)も一緒に並べる
-  return {list: [...eats.filter(s => !seen.has(norm(s.name))), ...near.list], title: near.title};
+  const list = (await gSearch(/そば|蕎麦/.test(q) ? q : `${q} そば`)).map(s => ({...s, note: s.address}));
+  return {list, title: list.length ? `「${q}」の検索結果` : ''};
 }
 async function sobaAround(center, from) {
   let list = [];
   for (const radius of [800, 2000]) { list = await findSoba(center, radius); if (list.length) break; }
   list.sort((x,y) => meters(center, x) - meters(center, y));
-  return {list: list.slice(0, 30).map(s => ({name: s.name, lat: s.lat, lng: s.lng, url: s.url, img: s.img, note: `${from}から${dist(meters(center, s))}`})), title: `${from}の近くのそば屋`};
+  return {list: list.map(s => ({...s, note: `${from}から${dist(meters(center, s))}`})), title: `${from}の近くのそば屋`};
 }
 async function runSearch(job) {
   if (found.busy) return;
   found = {...found, list: [], title: '探してる…', busy: true};
   paintFound();
   try { const r = await job(); found = {...found, list: r.list, title: r.list.length ? r.title : '見つかりませんでした。別の言葉で試すか、食べログで探してみてください。'}; }
-  catch { found = {...found, list: [], title: '探せませんでした。電波を確認して、少し待ってからもう一度どうぞ。'}; }
+  catch (e) { found = {...found, list: [], title: gError(e, '探せませんでした。電波を確認して、少し待ってからもう一度どうぞ。')}; }
   found.busy = false;
   paintFound();
 }
@@ -727,16 +718,16 @@ function paintFound() {
       <a class="btn small" href="${mapsLink(s.name, s)}" target="_blank" rel="noopener">地図</a>
       <a class="btn small" href="${tabelog(s.name)}" target="_blank" rel="noopener">食べログ</a></div></div>`).join('')}
     ${found.q && !found.busy ? `<a class="btn small" href="${tabelog(found.q)}" target="_blank" rel="noopener">食べログで「${esc(found.q)}」を探す</a>` : ''}
-    ${found.list.length ? '<p class="note">お店の情報: © OpenStreetMap。載っていないお店もあります。</p>' : ''}`;
+    ${found.list.length ? '<p class="note">お店の情報: <span translate="no">Google Maps</span></p>' : ''}`;
   el.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => {
     const s = found.list[+b.dataset.add];
-    await tx('wishes','readwrite', st => st.put({id:uid(), created:Date.now(), name:s.name, url:s.url || '', img:s.img || '', address:s.address || '', note:'', loc:{lat:s.lat, lng:s.lng}}));
+    await tx('wishes','readwrite', st => st.put({id:uid(), created:Date.now(), name:s.name, url:'', note:'', loc:gLoc(s)}));
     await refresh(); toast('「行きたい」に追加したよ📍');
   });
 }
 
 // Google マップは店名と住所(なければ座標)で開くと、お店のページと写真が出やすい
-const placeLink = w => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(w.address ? `${w.name} ${w.address}` : w.loc ? `${w.name} ${w.loc.lat},${w.loc.lng}` : w.name)}`;
+const placeLink = w => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(w.address ? `${w.name} ${w.address}` : w.loc ? `${w.name} ${w.loc.lat},${w.loc.lng}` : w.name)}${w.loc?.gid ? `&query_place_id=${encodeURIComponent(w.loc.gid)}` : ''}`;
 const GAL_PICK = 'ギャルのおすすめ'; // このメモの店は、一覧ではギャルの顔で表す
 const WISH_ICONS = {
   pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-5.6-7-11a7 7 0 0 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>',
@@ -748,7 +739,7 @@ const WISH_ICONS = {
 function wishCard(w, m) {
   const site = safeUrl(w.url);
   return `<div class="wish slim"><div class="wishhead"><span class="wishname"><b>${esc(w.name)}</b>${w.note === GAL_PICK ? `<img class="galmark" src="${galFile(progress(visits).stage, 'face.png')}" alt="ギャルのおすすめ" title="ギャルのおすすめ">` : ''}${m < 1e9 ? `<small>${dist(m)}</small>` : ''}</span>${site ? `<a class="wicon" href="${esc(site)}" target="_blank" rel="noopener" aria-label="お店のリンク">${WISH_ICONS.link}</a>` : ''}<button class="wicon" data-ed="${esc(w.id)}" aria-label="編集">${WISH_ICONS.edit}</button></div>${w.note && w.note !== GAL_PICK ? `<p>${esc(w.note)}</p>` : ''}
-    <div class="wishbtns"><a class="chip" href="${esc(placeLink(w))}" target="_blank" rel="noopener">${WISH_ICONS.pin}Google Maps</a><a class="chip" href="${tabelog(w.name)}" target="_blank" rel="noopener">${WISH_ICONS.bowl}食べログ</a><button class="chip" data-go="${esc(w.id)}">${WISH_ICONS.check}行った</button></div></div>`;
+    <div class="wishbtns"><a class="chip" href="${esc(placeLink(w))}" target="_blank" rel="noopener">${WISH_ICONS.pin}Maps</a><a class="chip" href="${tabelog(w.name)}" target="_blank" rel="noopener">${WISH_ICONS.bowl}食べログ</a><button class="chip" data-go="${esc(w.id)}">${WISH_ICONS.check}行った</button><button class="chip" data-info="${esc(w.id)}">★ 口コミ</button></div></div>`;
 }
 
 function renderWish() {
@@ -765,6 +756,18 @@ function renderWish() {
   paintFound();
   document.querySelectorAll('#v-wish [data-go]').forEach(b => b.onclick = () => visitForm(null, wishes.find(w => w.id === b.dataset.go)));
   document.querySelectorAll('#v-wish [data-ed]').forEach(b => b.onclick = () => wishForm(wishes.find(w => w.id === b.dataset.ed)));
+  document.querySelectorAll('#v-wish [data-info]').forEach(b => b.onclick = () => wishInfo(wishes.find(w => w.id === b.dataset.info)));
+}
+function wishInfo(w) {
+  const d = $('#dlg');
+  d.innerHTML = `<div>${xClose('close')}<h2>${esc(w.name)}</h2><div id="ginfobox"></div></div>`;
+  d.showModal(); d.scrollTop = 0; d.oncancel = null;
+  $('#close').onclick = () => d.close();
+  gInfo($('#ginfobox'), {name: w.name, loc: w.loc, gid: w.loc?.gid}, async s => {
+    w.loc = w.loc && !w.loc.at ? {...w.loc, gid: s.gid} : gLoc(s);
+    await tx('wishes','readwrite', st => st.put({...w, updated: Date.now()}));
+    await reload(); pins(); syncSoon();
+  });
 }
 
 function wishForm(w, preset={}) {
@@ -778,16 +781,18 @@ function wishForm(w, preset={}) {
     <p class="note">地図をタップすると、店の場所にピンを置けます(任意)。</p><div id="pick"></div>
     <div class="actions">${w ? '<button type="button" class="btn danger" id="del">削除</button>' : ''}<button class="btn primary">保存</button></div></form>`;
   d.showModal();
+  let mk;
+  const dot = () => { mk?.remove(); if (loc) mk = htmlMarker(pm, loc, {html:'', cls:'dot', size:[18,18], anchor:[9,9]}); };
   let pm;
-  if (window.L) {
-    const center = loc || myPos || {lat:35.681, lng:139.767};
-    pm = L.map('pick').setView([center.lat, center.lng], 14);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution:'&copy; OpenStreetMap'}).addTo(pm);
-    let mk = loc && L.circleMarker([loc.lat, loc.lng], {color:'#e83e78'}).addTo(pm);
-    pm.on('click', e => { loc = {lat:e.latlng.lat, lng:e.latlng.lng}; mk?.remove(); mk = L.circleMarker(e.latlng, {color:'#e83e78'}).addTo(pm); });
-  }
-  const close = () => { pm?.remove(); d.close(); };
-  d.oncancel = () => pm?.remove();
+  loadGoogle().then(() => {
+    const el = $('#pick');
+    if (!el) return;
+    pm = newMap(el, loc || myPos || {lat:35.681, lng:139.767}, 14);
+    dot();
+    pm.addListener('click', e => { loc = {lat:e.latLng.lat(), lng:e.latLng.lng()}; dot(); });
+  }).catch(() => { const el = $('#pick'); if (el) el.textContent = '地図を読み込めません。'; });
+  const close = () => d.close();
+  d.oncancel = null;
   $('#cancel').onclick = close;
   if (w) $('#del').onclick = async () => { if (!confirm(`「${w.name}」を削除しますか？`)) return; await tx('wishes','readwrite', s => s.delete(w.id)); close(); await refresh(); };
   $('form', d).onsubmit = async e => {
@@ -873,7 +878,7 @@ async function visitForm(v, wish, again, draft) {
   const writeDraft = () => {
     clearTimeout(draftTimer); draftTimer = null;
     if (v || saving || holdDraft || !form.isConnected || !dirty) return;
-    return tx('photos','readwrite', s => s.put({id:'draft', fields:fields(), photos, againId:again?.id || '', wishId:wish?.id || '', loc:picked ? {lat:picked.lat, lng:picked.lng, name:picked.name} : null}))
+    return tx('photos','readwrite', s => s.put({id:'draft', fields:fields(), photos, againId:again?.id || '', wishId:wish?.id || '', loc:picked ? {...gLoc(picked), name:picked.name} : null}))
       .then(() => true, () => { toast('下書きを保存できませんでした。スマホの空き容量を確認してね。'); return false; });
   };
   const touch = () => { dirty = true; clearTimeout(draftTimer); if (!v) draftTimer = setTimeout(writeDraft, 400); };
@@ -1043,7 +1048,8 @@ async function visitForm(v, wish, again, draft) {
     const same = visits.filter(x => x.id !== rec.id && x.loc && baseKey(x) === baseKey(rec));
     const near = ref => same.find(x => meters(x.loc, ref) <= STAMP_METERS)?.loc;
     const which = visits.find(x => x.id === $('#which')?.value)?.loc;
-    const chosen = picked && norm(picked.name) === norm(shop) ? {lat: picked.lat, lng: picked.lng} : which || null;
+    const gid = picked && norm(picked.name) === norm(shop) ? picked.gid : '';
+    const chosen = picked && norm(picked.name) === norm(shop) ? gLoc(picked) : which || null;
     const kept = (v || again) && baseKey(v || again) === baseKey(rec) ? cur.loc : null;
     const fix = gps && gps.acc <= STAMP_ACCURACY && rec.date === today() ? {lat: gps.lat, lng: gps.lng} : null;
     const only = same.length && same.every(x => meters(x.loc, same[0].loc) <= STAMP_METERS) ? same[0].loc : null;
@@ -1056,10 +1062,12 @@ async function visitForm(v, wish, again, draft) {
     if (v) {
       if (baseKey(v) !== baseKey(rec) || v.date !== rec.date) rec.stamp = false;
     } else if (fix) {
-      if (!known || meters(known, fix) <= STAMP_METERS) { rec.stamp = true; rec.loc = known || fix; }
+      // Google の座標しかない時は、自分の現在地を使う(期限なしで残せる)
+      if (!known || meters(known, fix) <= STAMP_METERS) { rec.stamp = true; rec.loc = !known || known.at ? fix : known; }
       else if (!chosen && !again && !wish) { rec.stamp = true; rec.loc = fix; } // 同じ名前の別の支店
       else note = '登録された店の場所から離れているので、スタンプは付きません。';
     }
+    if (gid && rec.loc) rec.loc = {...rec.loc, gid};
     const before = progress(visits);
     const done = !v && (wish ? wished : wishes.find(w => norm(w.name) === norm(shop) && (!w.loc || !rec.loc || meters(w.loc, rec.loc) <= STAMP_METERS)));
     try {
@@ -1118,6 +1126,7 @@ async function shopPage(key) {
     ${addressLink(r.shop, r.address, r.loc)}
     ${r.loc ? '' : '<button class="btn small" id="toMap">📍 地図に載せる</button>'}
     <button class="btn primary again" id="again">📸 また来た！(写真で記録)</button>
+    <button class="btn small" id="ginfo">🕒 営業時間・口コミ(Google)</button><div id="ginfobox"></div>
     <a class="btn small" href="${tabelog(`${r.latest.shop} ${r.latest.branch || ''}`.trim())}" target="_blank" rel="noopener">食べログで見る</a>
     <button class="btn small" id="recommend">💌 おすすめを送る</button>
     ${list.some(v => pics.get(v.id).length) ? '<button class="btn small" id="shopshare">📤 SNSでシェア</button>' : ''}
@@ -1136,12 +1145,20 @@ async function shopPage(key) {
   $('#rename').onclick = () => renameShop(key);
   if ($('#toMap')) $('#toMap').onclick = () => placeShop(key);
   $('#recommend').onclick = () => recommend(key);
+  $('#ginfo').onclick = () => gInfo($('#ginfobox'), {name: `${r.latest.shop} ${r.latest.branch || ''}`.trim(), loc: r.loc, gid: list.map(v => v.loc?.gid).filter(Boolean).at(-1)}, async s => { await setShopGid(key, s); $('#toMap')?.remove(); });
   if ($('#shopshare')) $('#shopshare').onclick = async () => {
     const withPics = list.filter(v => pics.get(v.id).length);
     await detail(withPics.filter(v => v.scores).at(-1) || withPics.at(-1));
     d.querySelector('.sharebox').scrollIntoView({block:'center'});
   };
   d.querySelectorAll('[data-id]').forEach(b => b.onclick = () => detail(visits.find(v => v.id === b.dataset.id)));
+}
+
+// 選んだ Google のお店の ID を覚える。自分で取った場所はそのまま残す
+async function setShopGid(key, s) {
+  const list = visitsOf(key);
+  await txAll(st => list.forEach(v => st('visits').put({...stored(v), loc: v.loc && !v.loc.at ? {...v.loc, gid: s.gid} : gLoc(s)})));
+  await reload(); pins(); noLocButton(); syncSoon();
 }
 
 /* ---------- Instagram などへのシェア ---------- */
@@ -1414,15 +1431,15 @@ function show(name) {
   document.querySelectorAll('.view').forEach(s => s.hidden = s.id !== 'v-' + name);
   document.querySelectorAll('nav [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === name));
   $('#galbtn')?.classList.toggle('on', name === 'gal');
-  ({book: renderBook, gal: renderGal, rank: renderRank, wish: renderWish, friends: renderFriends, map: () => map?.invalidateSize()})[name]();
+  ({book: renderBook, gal: renderGal, rank: renderRank, wish: renderWish, friends: renderFriends, map: () => {}})[name]();
 }
-async function refresh() { await reload(); renderHud(); me?.setIcon(meIcon()); pins(); noLocButton(); show(view); syncSoon(); locateShops(); }
+async function refresh() { await reload(); renderHud(); me?.setHtml(meHtml()); pins(); noLocButton(); show(view); syncSoon(); locateShops(); }
 
 (async () => {
   const intro = splash();
   try { db = await open(); }
   catch { document.body.textContent = 'このブラウザでは記録を保存できません。通常モードの Chrome で開いてください。'; return; }
-  await migrate(); await reload(); renderHud(); initMap(); pins(); noLocButton(); locateShops();
+  await migrate(); await reload(); renderHud(); noLocButton(); initMap().then(() => { locateShops(); refreshGoogleLocs(); });
   navigator.storage?.persist?.();
   document.querySelectorAll('nav [data-v]').forEach(b => b.onclick = () => show(b.dataset.v));
   $('#add').onclick = () => visitForm();
