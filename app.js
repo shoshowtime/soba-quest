@@ -1210,7 +1210,7 @@ function wrapText(g, text, width) {
   if (line) lines.push(line);
   return lines;
 }
-const caption = v => [`${v.label}${v.scores ? ` ★${average(v).toFixed(1)}` : ''}`, v.menu, scoreLine(v), v.memo, '#そばっしょ #蕎麦 #そば活'].filter(Boolean).join('\n');
+const caption = (v, withMemo = true) => [`${v.label}${v.scores ? ` ★${average(v).toFixed(1)}` : ''}`, v.menu, scoreLine(v), withMemo && v.memo, '#そばっしょ #蕎麦 #そば活'].filter(Boolean).join('\n');
 const loadImage = src => new Promise((ok, ng) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ng; i.src = src; });
 const toFile = async (url, name) => new File([await (await fetch(url)).blob()], name, {type:'image/jpeg'});
 
@@ -1257,21 +1257,35 @@ function drawPhoto(g, img, height) {
 }
 async function storyPhoto(photo) {
   const c = document.createElement('canvas'); c.width = STORY_W; c.height = STORY_H;
-  drawPhoto(c.getContext('2d'), await loadImage(photo), STORY_H);
+  const g = c.getContext('2d'), img = await loadImage(photo);
+  const x = 44, y = 44, w = STORY_W - x*2, h = STORY_H - y - 210;
+  g.fillStyle = '#710f0d'; g.fillRect(0, 0, STORY_W, STORY_H);
+  const k = Math.max(w / img.width, h / img.height), sw = w / k, sh = h / k;
+  g.imageSmoothingQuality = 'high';
+  g.save(); g.beginPath(); g.roundRect(x, y, w, h, 28); g.clip();
+  g.drawImage(img, (img.width-sw)/2, (img.height-sh)/2, sw, sh, x, y, w, h);
+  g.restore();
+  g.strokeStyle = '#f7be3c'; g.lineWidth = 6; g.beginPath(); g.roundRect(x, y, w, h, 28); g.stroke();
+  g.lineWidth = 3; g.strokeRect(16, 16, STORY_W - 32, STORY_H - 32);
+  const logo = $('.logo');
+  if (logo?.complete && logo.naturalWidth) {
+    const lh = 140, lw = lh * logo.naturalWidth / logo.naturalHeight;
+    g.drawImage(logo, (STORY_W - lw)/2, y + h + 18, lw, lh);
+  }
   return toFile(c.toDataURL('image/jpeg', 0.92), 'soba-story.jpg');
 }
 
-async function reviewCard(v, photo) {
+async function reviewCard(v, photo, withComment = true) {
   const c = document.createElement('canvas'); c.width = STORY_W; c.height = STORY_H;
   const g = c.getContext('2d'), img = await loadImage(photo);
   const stage = progress(visits).stage;
   const face = await loadImage(galFile(stage, `${galMood(v)}.png`)).catch(() => loadImage(galFile(stage, 'ask.png'))).catch(() => null);
   const rows = v.scores ? AXES.map(([key,n]) => [axisName(v,key,n), v.scores[key]]) : [];
   if (v.scores && v.side != null) rows.push(['天ぷら・一品', v.side]);
-  const memo = (v.memo || '').trim(), lineCount = Math.ceil(rows.length/2);
+  const memo = withComment ? (v.memo || '').trim() : '', lineCount = Math.ceil(rows.length/2);
   // 吹き出しはレビューの長さに合わせ、残りの高さは全部写真に使う
   g.font = '40px sans-serif';
-  const talk = memo ? Math.min(380, Math.max(230, wrapText(g, memo, 710).length * 52 + 50)) : 230;
+  const talk = !withComment ? 0 : memo ? Math.min(380, Math.max(230, wrapText(g, memo, 710).length * 52 + 50)) : 230;
   const panel = 170 + (lineCount ? lineCount * 58 + 14 : 0) + 24 + talk + 130;
   const photoH = STORY_H - panel;
   g.fillStyle = '#710f0d'; g.fillRect(0, 0, STORY_W, STORY_H);
@@ -1288,7 +1302,7 @@ async function reviewCard(v, photo) {
   });
   const top = STORY_H - 130 - talk;  // 吹き出しの上端
   const height = talk;
-  if (face) g.drawImage(face, memo ? 18 : 428, top + (height-224)/2, 224, 224);
+  if (face && withComment) g.drawImage(face, memo ? 18 : 428, top + (height-224)/2, 224, 224);
   if (memo) {
     g.fillStyle = '#fffaf0';
     g.beginPath(); g.roundRect(268, top, 772, height, 34); g.fill();
@@ -1355,7 +1369,7 @@ async function detail(v) {
     ${v.tags?.length ? `<div class="tags">${v.tags.map(t => `<span>#${esc(t)}</span>`).join('')}</div>` : ''}
     ${!v.scores ? '<p class="note">この日は記録のみです。「編集」で点数とレビューを足せます。</p>' : AXES.map(([k,n]) => `<div class="meter"><span>${esc(axisName(v,k,n))}</span><i><u style="width:${v.scores[k]*10}%"></u></i><b>${esc(v.scores[k])}</b></div>`).join('')}
     ${v.side != null ? `<div class="meter"><span>天ぷら・一品</span><i><u style="width:${v.side*10}%"></u></i><b>${esc(v.side)}</b></div>` : ''}
-    ${photos.length ? `<div class="sharebox"><b>📤 Instagramなどにシェア</b>${photos.length > 1 ? `<p class="note">シェアする写真を1枚選んでね</p><div class="pickpic">${photos.map((p,i) => `<button type="button" data-pic="${i}" class="${i ? '' : 'on'}" aria-pressed="${!i}" aria-label="写真${i+1}"><img src="${esc(p)}" alt=""></button>`).join('')}</div>` : '<br>'}<button class="btn small" id="sharecard">評価入りの画像</button><button class="btn small" id="sharephoto">写真だけ</button></div>` : ''}
+    ${photos.length ? `<div class="sharebox"><b>📤 Instagramなどにシェア</b>${photos.length > 1 ? `<p class="note">シェアする写真を1枚選んでね</p><div class="pickpic">${photos.map((p,i) => `<button type="button" data-pic="${i}" class="${i ? '' : 'on'}" aria-pressed="${!i}" aria-label="写真${i+1}"><img src="${esc(p)}" alt=""></button>`).join('')}</div>` : '<br>'}<div class="shares"><button class="btn small" id="sharecard">評価＋コメント</button><button class="btn small" id="shareplain">評価だけ(コメントなし)</button><button class="btn small" id="sharephoto">写真＋フレーム</button></div></div>` : ''}
     <div class="actions"><button class="btn danger" id="del">削除</button><button class="btn" id="close">お店に戻る</button><button class="btn primary" id="edit">編集</button></div></div>`;
   if (!d.open) d.showModal();
   d.scrollTop = 0; d.oncancel = null;
@@ -1371,7 +1385,8 @@ async function detail(v) {
     const pics = d.querySelectorAll('[data-pic]');
     pics.forEach(b => b.onclick = () => { chosen = +b.dataset.pic; pics.forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); });
     $('#sharecard').onclick = async () => share([await reviewCard(v, photos[chosen])], caption(v));
-    $('#sharephoto').onclick = async () => share([await storyPhoto(photos[chosen])], caption(v));
+    $('#shareplain').onclick = async () => share([await reviewCard(v, photos[chosen], false)], caption(v, false));
+    $('#sharephoto').onclick = async () => share([await storyPhoto(photos[chosen])], caption(v, false));
   }
   $('#xdetail').onclick = () => d.close();
   if ($('#reorder')) $('#reorder').onclick = () => visitForm(v);
