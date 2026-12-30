@@ -823,7 +823,11 @@ async function visitForm(v, wish, again, draft) {
     <label id="whichbox" hidden>どのお店？<select id="which"></select></label>
     <div class="pair"><label>そばの種類<select name="type">${TYPES.map(t => `<option ${t===cur.type?'selected':''}>${t}</option>`).join('')}</select></label>
     <label>日付<input name="date" type="date" required max="${today()}" value="${esc(cur.date)}"></label></div>
-    <label>注文したメニュー<input name="menu" list="menus" value="${esc(cur.menu || '')}" placeholder="例: 鴨せいろ"><datalist id="menus">${menus.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
+    <div class="pair menu"><label>注文したメニュー<input name="menu" list="menus" value="${esc(cur.menu || '')}" placeholder="例: 鴨せいろ"><datalist id="menus">${menus.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
+    <label>そばの金額(円)<input name="price" inputmode="numeric" value="${esc(cur.price)}" placeholder="1200"></label></div>
+    <div id="extras"></div><datalist id="extraideas">${EXTRA_IDEAS.map(n => `<option value="${n}">`).join('')}</datalist>
+    <button type="button" class="btn small addextra" id="addextra">＋ 大盛り・薬味などを追加</button>
+    <p class="sumline" id="sum" hidden></p>
     ${v ? '' : '<button type="button" class="btn stampbtn" id="gps">お店にいる今、現地スタンプを押す</button>'}
     ${again ? fold('🏠 お店の情報を直す', nameField + placeFields) : fold('🏠 支店・住所・エリア', placeFields, !!v)}
     <label class="check rate"><input type="checkbox" id="rate" name="rate" ${(v ? cur.scores : !again) ? 'checked' : ''}>点数とレビューも書く</label><div id="ratebox">
@@ -832,15 +836,15 @@ async function visitForm(v, wish, again, draft) {
     ${AXES.slice(0,-1).map(([k,n]) => slider(k, n, cur.scores?.[k] ?? 7)).join('')}
     <label>特別枠の名前(自由に入力)<input name="specialName" maxlength="12" list="ideas" value="${esc(cur.special)}" placeholder="例: オリジナリティ"><datalist id="ideas">${SPECIAL_IDEAS.map(n => `<option value="${n}">`).join('')}</datalist></label>
     ${slider('special','特別枠', cur.scores?.special ?? 7)}
+    <label>⏳ 待ち時間<select name="wait"><option value="">書かない</option>${WAITS.map(n => `<option ${n === cur.wait ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <div class="total">総合 <b id="avg"></b> / 10</div>
     <label>レビュー<textarea name="memo" rows="3" placeholder="ひとことでもOK。香り高くて最高だった、など">${esc(cur.memo)}</textarea></label>
     <div class="toggles"><label><input type="checkbox" name="liked" ${cur.liked ? 'checked' : ''}><span>♥ お気に入り</span></label>
     <label><input type="checkbox" name="mata" ${cur.mata ? 'checked' : ''}><span>🔁 また食べたい</span></label></div>
-    ${fold('➕ 天ぷら・値段・タグ', `<label class="check"><input type="checkbox" id="hasside" name="hasside" ${cur.side != null ? 'checked' : ''}>天ぷら・一品も評価する(平均には入りません)</label>
+    ${fold('➕ 天ぷら・タグ', `<label class="check"><input type="checkbox" id="hasside" name="hasside" ${cur.side != null ? 'checked' : ''}>天ぷら・一品も評価する(平均には入りません)</label>
     <div id="sidebox" ${cur.side != null ? '' : 'hidden'}>${slider('side','天ぷら・一品', cur.side ?? 7)}</div>
-    <label>値段<input name="price" inputmode="decimal" value="${esc(cur.price)}" placeholder="例: 1200円"></label>
-    <label>タグ(空白で区切る)<input name="tags" value="${esc((cur.tags || []).join(' '))}" placeholder="例: ひとり飲み 出張"></label>`, cur.side != null || !!cur.price || !!cur.tags?.length, 'extra')}</div>
-    ${picks('mae', '🍶 そば前', SOBAMAE, cur.mae, `<label>ほかのそば前<input name="maeNote" maxlength="60" value="${esc(cur.maeNote || '')}" placeholder="例: 純米酒と穴子の煮こごり"></label>`, cur.maeNote)}
+    <label>タグ(空白で区切る)<input name="tags" value="${esc((cur.tags || []).join(' '))}" placeholder="例: ひとり飲み 出張"></label>`, cur.side != null || !!cur.tags?.length, 'extra')}</div>
+    ${picks('mae', '🍶 そば前', SOBAMAE, cur.mae, `<label>ほかのそば前<input name="maeNote" maxlength="60" value="${esc(cur.maeNote || '')}" placeholder="例: 純米酒と穴子の煮こごり"></label><label>そば前の金額(円)<input name="maePrice" inputmode="numeric" value="${esc(cur.maePrice || '')}" placeholder="800"></label>`, cur.maeNote || cur.maePrice)}
     ${picks('tip', '📝 お店のひとことメモ', TIPS, cur.tips)}
     <label>公開設定<select name="visibility"><option value="private" ${cur.visibility==='private'?'selected':''}>自分だけ</option><option value="public" ${cur.visibility==='public'?'selected':''}>フレンドに見せる</option></select></label>
     <div class="actions savebar"><button class="btn primary" id="save">保存</button></div></form>`;
@@ -865,7 +869,27 @@ async function visitForm(v, wish, again, draft) {
   d.oncancel = e => { if (!leave()) e.preventDefault(); };
   let dateTouched = false;
   form.elements.date.oninput = () => dateTouched = true;
+  let extraCount = 0;
+  const extraRows = () => [...form.querySelectorAll('.extrarow')].map(r => ({name: r.children[0].value.trim(), price: r.children[1].value.trim()})).filter(x => x.name || x.price);
+  const addExtra = (name = '', price = '', i = extraCount) => {
+    extraCount = Math.max(extraCount, i + 1);
+    const row = document.createElement('div');
+    row.className = 'extrarow';
+    row.innerHTML = `<input name="exn${i}" list="extraideas" maxlength="20" placeholder="例: 大盛り" aria-label="追加の内容"><input name="exp${i}" inputmode="numeric" placeholder="円" aria-label="追加の金額"><button type="button" aria-label="この行を消す">✕</button>`;
+    row.children[0].value = name; row.children[1].value = price;
+    row.children[2].onclick = () => { row.remove(); sum(); touch(); };
+    $('#extras').append(row);
+    return row;
+  };
+  const sum = () => {
+    const n = total({price: form.elements.price.value, extras: extraRows(), maePrice: form.elements.maePrice.value});
+    $('#sum').hidden = !n;
+    $('#sum').textContent = `合計 ¥${n.toLocaleString('ja-JP')}`;
+  };
+  $('#addextra').onclick = () => { addExtra().children[0].focus(); touch(); };
+  (cur.extras || []).forEach(x => addExtra(x.name, x.price));
   const update = () => {
+    sum();
     form.querySelectorAll('.rating').forEach(box => {
       const val = +form.elements[box.dataset.k].value;
       box.querySelector('output').textContent = val;
@@ -966,6 +990,8 @@ async function visitForm(v, wish, again, draft) {
 
   // 下書きの続き、または近くの行ったお店を出す
   const applyDraft = () => {
+    $('#extras').innerHTML = '';
+    for (const k of Object.keys(draft.fields)) if (/^exn\d+$/.test(k)) addExtra('', '', +k.slice(3));
     for (const [k, val] of Object.entries(draft.fields)) {
       const e = form.elements[k];
       if (!e) continue;
@@ -1019,6 +1045,7 @@ async function visitForm(v, wish, again, draft) {
       liked: f.has('liked'), mata: f.has('mata'), tags: [...new Set(f.get('tags').split(/[\s、,#＃]+/).filter(Boolean))].slice(0, 10),
       loc: cur.loc, stamp: cur.stamp,
       mae: SOBAMAE.filter((_,i) => f.has('mae' + i)), maeNote: f.get('maeNote').trim(),
+      extras: extraRows(), maePrice: f.get('maePrice').trim(), wait: f.get('wait'),
     };
     // メモを全部外した時は空にする。最初から無い記録は、前のメモを引きつぐ
     const tips = TIPS.filter((_,i) => f.has('tip' + i));
@@ -1116,7 +1143,7 @@ async function shopPage(key) {
     ${menus.size ? `<h3>メニュー別</h3>${[...menus].map(([n,m]) => `<div class="row"><span>${esc(n)}</span><span>${m.n}回${m.rated ? `・★${(m.sum/m.rated).toFixed(1)}` : ''}</span></div>`).join('')}` : ''}
     ${list.map((v,i) => `<div class="visit"><div class="visit-head"><b>${i+1}回目</b><span>${jpDate(v.date)}</span><strong>${stars(v)}</strong></div>
       ${pics.get(v.id).length ? `<div class="thumbs">${pics.get(v.id).map(p => `<img src="${esc(p)}" alt="">`).join('')}</div>` : ''}
-      ${v.menu ? `<p class="note">${esc(v.menu)}</p>` : ''}${v.memo ? `<p class="memo">${esc(v.memo)}</p>` : ''}
+      ${v.menu || total(v) || v.wait ? `<p class="note">${[v.menu && esc(v.menu), total(v) && `¥${total(v).toLocaleString('ja-JP')}`, v.wait && `⏳ ${esc(v.wait)}`].filter(Boolean).join('・')}</p>` : ''}${v.memo ? `<p class="memo">${esc(v.memo)}</p>` : ''}
       <button class="btn small" data-id="${esc(v.id)}">${v.scores ? 'くわしく見る' : '見る・レビューを書く'}</button></div>`).join('')}</div>`;
   if (!d.open) d.showModal();
   d.scrollTop = 0; d.oncancel = null;
@@ -1273,14 +1300,24 @@ async function share(files, text) {
 // 折りたたみの中のチェックボックス
 const picks = (key, title, list, chosen = [], extra = '', open = false) => `<details class="picks" ${chosen?.length || open ? 'open' : ''}><summary>${title}</summary><div>${list.map((n,i) => `<label><input type="checkbox" name="${key}${i}" ${chosen?.includes(n) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>${extra}</details>`;
 
+const WAITS = ['待ちなし','10分くらい','20分くらい','30分くらい','1時間くらい','1時間以上'];
+const EXTRA_IDEAS = ['大盛り','薬味追加','天ぷら追加','温泉玉子','おかわり','そば湯割り'];
+// 「1,200円」「¥1200」などから金額を読む。読めない書き方なら null
+const yenOf = t => { const n = String(t ?? '').normalize('NFKC').replace(/[,，円¥￥\s]/g, ''); return /^\d+$/.test(n) ? +n : null; };
+const yenText = t => yenOf(t) == null ? String(t ?? '') : `¥${yenOf(t).toLocaleString('ja-JP')}`;
+const moneyRows = v => [[v.menu || 'そば', v.price], ...(v.extras || []).map(x => [x.name || '追加', x.price]), ['そば前', v.maePrice]].filter(([, price]) => price);
+const total = v => moneyRows(v).reduce((a, [, price]) => a + (yenOf(price) || 0), 0);
+const moneyBox = v => moneyRows(v).length ? `<div class="money">${moneyRows(v).map(([n, price]) => `<div><span>${esc(n)}</span><span>${esc(yenText(price))}</span></div>`).join('')}${total(v) ? `<div class="sum"><span>合計</span><b>¥${total(v).toLocaleString('ja-JP')}</b></div>` : ''}</div>` : '';
+
 async function detail(v) {
   const d = $('#dlg'), photos = await fullPhotos(v);
   d.innerHTML = `<div>${xClose('xdetail')}${photos.length ? `<div class="gallery">${photos.map(p => `<img class="big" src="${esc(p)}" alt="">`).join('')}</div>` : ''}
     ${photos.length > 1 ? '<button class="btn small" id="reorder">⇄ 写真の順番を入れ換える</button>' : ''}
     <div class="review-head"><div><h2>${esc(v.label)}</h2><p class="note">${jpDate(v.date)} · ${nth(v)}回目</p>${addressLink(v.shop, v.address, v.loc)}</div>
       <div class="bigscore">${v.scores ? stars(v) : ''}</div></div>
-    <div class="tags">${[v.type, v.menu, v.area, v.price, v.stamp && '現地スタンプ', v.mata && '🔁 また食べたい'].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')}</div>
+    <div class="tags">${[v.type, v.menu, v.area, v.wait && `⏳ ${v.wait}`, v.stamp && '現地スタンプ', v.mata && '🔁 また食べたい'].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')}</div>
     <button class="btn small likebtn ${v.liked ? 'on' : ''}" id="like" aria-pressed="${!!v.liked}">${v.liked ? '♥ お気に入り' : '♡ お気に入りにする'}</button>
+    ${moneyBox(v)}
     ${v.mae?.length || v.maeNote ? `<div class="tags">🍶 ${[...(v.mae || []), v.maeNote].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
     ${v.tips?.length ? `<div class="tags">📝 ${v.tips.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
     ${v.memo ? `<p class="memo">${esc(v.memo)}</p>` : ''}

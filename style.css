@@ -509,3 +509,14 @@ details.card,.taste{display:block;background:var(--surface);border:1px solid var
 .toggles input:checked+span{background:var(--red);color:#fffaf0}
 .savebar{position:sticky;bottom:-18px;z-index:4;margin:16px -18px -18px;padding:10px 18px calc(12px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line)}
 .savebar .btn{width:100%;margin:0}
+
+/* 金額 */
+.record .pair.menu{grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:end}
+.extrarow{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr) 40px;gap:8px;margin-top:8px;align-items:center}
+.addextra{margin-top:8px}
+.sumline{text-align:right;margin-top:6px;font-weight:700;color:var(--red);font-variant-numeric:tabular-nums}
+.extrarow button{height:40px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--muted)}
+.money{background:var(--paper);border-radius:12px;padding:8px 14px;margin:10px 0;font-variant-numeric:tabular-nums}
+.money div{display:flex;justify-content:space-between;gap:12px;padding:3px 0}
+.money .sum{border-top:1px solid var(--line);margin-top:4px;padding-top:7px}
+.money .sum b{color:var(--red);font-size:18px}
