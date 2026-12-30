@@ -787,6 +787,13 @@ async function shrink(file) {
   return c.toDataURL('image/jpeg', 0.8);
 }
 
+// 写真を右に90度回す
+async function rotate(url) {
+  const img = await loadImage(url), c = document.createElement('canvas'); c.width = img.height; c.height = img.width;
+  const g = c.getContext('2d'); g.translate(c.width, 0); g.rotate(Math.PI/2); g.drawImage(img, 0, 0);
+  return c.toDataURL('image/jpeg', 0.9);
+}
+
 // 写真の撮影日(EXIF)。読めない時は空
 async function takenDate(file) {
   const head = new TextDecoder('latin1').decode(await file.slice(0, 262144).arrayBuffer());
@@ -951,16 +958,27 @@ async function visitForm(v, wish, again, draft) {
     return [got.join('・'), memo && 'レビューに追加'].filter(Boolean).join(' / ');
   });
   $('#cancel').onclick = () => { if (leave()) d.close(); };
+  // 回している間は保存や次の操作を待ってもらう
+  const turn = async (list, i, redraw) => {
+    if (busy) return;
+    busy = true;
+    const from = list[i];
+    try { const to = await rotate(from), at = list.indexOf(from); if (at >= 0) { list[at] = to; redraw(); touch(); } }
+    catch { toast('写真を回せませんでした。'); }
+    busy = false;
+  };
   const thumbs = () => {
     const el = $('#thumbs');
-    el.innerHTML = photos.map((p,i) => `<div><img src="${esc(p)}" alt="写真${i+1}"><button type="button" data-i="${i}" aria-label="写真を外す">×</button>${photos.length > 1 ? `<span class="order"><button type="button" data-move="${i}" data-to="${i-1}" aria-label="写真${i+1}を前へ" ${i ? '' : 'disabled'}>◀</button><small>${i ? i+1 : '表紙'}</small><button type="button" data-move="${i}" data-to="${i+1}" aria-label="写真${i+1}を後ろへ" ${i < photos.length-1 ? '' : 'disabled'}>▶</button></span>` : ''}</div>`).join('');
+    el.innerHTML = photos.map((p,i) => `<div><img src="${esc(p)}" alt="写真${i+1}"><button type="button" data-i="${i}" aria-label="写真を外す">×</button><button type="button" class="rot" data-rot="${i}" aria-label="写真${i+1}を回転">⟳</button>${photos.length > 1 ? `<span class="order"><button type="button" data-move="${i}" data-to="${i-1}" aria-label="写真${i+1}を前へ" ${i ? '' : 'disabled'}>◀</button><small>${i ? i+1 : '表紙'}</small><button type="button" data-move="${i}" data-to="${i+1}" aria-label="写真${i+1}を後ろへ" ${i < photos.length-1 ? '' : 'disabled'}>▶</button></span>` : ''}</div>`).join('');
     el.querySelectorAll('[data-i]').forEach(x => x.onclick = () => { photos.splice(+x.dataset.i, 1); thumbs(); touch(); });
+    el.querySelectorAll('[data-rot]').forEach(x => x.onclick = () => turn(photos, +x.dataset.rot, thumbs));
     el.querySelectorAll('[data-move]').forEach(x => x.onclick = () => { const [p] = photos.splice(+x.dataset.move, 1); photos.splice(+x.dataset.to, 0, p); thumbs(); touch(); });
   };
   thumbs();
   const menuThumbs = () => {
     const el = $('#menuthumbs');
-    el.innerHTML = menuPics.map((p,i) => `<div><img src="${esc(p)}" alt="メニュー${i+1}"><button type="button" data-m="${i}" aria-label="メニューの写真を外す">×</button></div>`).join('');
+    el.innerHTML = menuPics.map((p,i) => `<div><img src="${esc(p)}" alt="メニュー${i+1}"><button type="button" data-m="${i}" aria-label="メニューの写真を外す">×</button><button type="button" class="rot" data-rotm="${i}" aria-label="メニュー${i+1}を回転">⟳</button></div>`).join('');
+    el.querySelectorAll('[data-rotm]').forEach(x => x.onclick = () => turn(menuPics, +x.dataset.rotm, menuThumbs));
     el.querySelectorAll('[data-m]').forEach(x => x.onclick = () => { menuPics.splice(+x.dataset.m, 1); menuThumbs(); touch(); });
   };
   menuThumbs();
@@ -1249,23 +1267,27 @@ function voiceInput(button, note, onText) {
 
 // Instagramストーリーの大きさ(9:16)
 const STORY_W = 1080, STORY_H = 1920;
-// 写真を枠いっぱいに広げる(はみ出す端は切り抜く)
-function drawPhoto(g, img, height) {
-  const k = Math.max(STORY_W / img.width, height / img.height), w = STORY_W / k, h = height / k;
+// 写真を枠いっぱいに広げる(はみ出す端は切り抜く)。crop は見せる中心(0〜1)と拡大率
+const newCrop = () => ({cx:.5, cy:.5, zoom:1, perPx:1});
+function drawPhoto(g, img, x, y, w, h, crop) {
+  const k = Math.max(w / img.width, h / img.height) * crop.zoom, sw = w / k, sh = h / k;
+  const sx = Math.min(img.width - sw, Math.max(0, crop.cx * img.width - sw/2)), sy = Math.min(img.height - sh, Math.max(0, crop.cy * img.height - sh/2));
+  crop.cx = (sx + sw/2) / img.width; crop.cy = (sy + sh/2) / img.height; crop.perPx = 1 / k;  // 端で止まるようにする
   g.imageSmoothingQuality = 'high';
-  g.drawImage(img, (img.width-w)/2, (img.height-h)/2, w, h, 0, 0, STORY_W, height);
+  g.drawImage(img, sx, sy, sw, sh, x, y, w, h);
 }
+// 位置を直すたびに描き直すので、読み込んだ画像は覚えておく
+const images = new Map();
+const cachedImage = src => { if (!images.has(src)) { if (images.size > 12) images.clear(); images.set(src, loadImage(src).catch(e => { images.delete(src); throw e; })); } return images.get(src); };
 // 今のレベルのギャルの丸いアイコン
-const galIcon = mood => { const stage = progress(visits).stage; return loadImage(galFile(stage, `${mood}.png`)).catch(() => loadImage(galFile(stage, 'ask.png'))).catch(() => null); };
-async function storyPhoto(photo) {
+const galIcon = mood => { const stage = progress(visits).stage; return cachedImage(galFile(stage, `${mood}.png`)).catch(() => cachedImage(galFile(stage, 'ask.png'))).catch(() => null); };
+async function storyCanvas(photo, crop = newCrop()) {
   const c = document.createElement('canvas'); c.width = STORY_W; c.height = STORY_H;
-  const g = c.getContext('2d'), img = await loadImage(photo);
+  const g = c.getContext('2d'), img = await cachedImage(photo);
   const x = 44, y = 44, w = STORY_W - x*2, h = STORY_H - y - 210;
   g.fillStyle = '#710f0d'; g.fillRect(0, 0, STORY_W, STORY_H);
-  const k = Math.max(w / img.width, h / img.height), sw = w / k, sh = h / k;
-  g.imageSmoothingQuality = 'high';
   g.save(); g.beginPath(); g.roundRect(x, y, w, h, 28); g.clip();
-  g.drawImage(img, (img.width-sw)/2, (img.height-sh)/2, sw, sh, x, y, w, h);
+  drawPhoto(g, img, x, y, w, h, crop);
   g.restore();
   g.strokeStyle = '#f7be3c'; g.lineWidth = 6; g.beginPath(); g.roundRect(x, y, w, h, 28); g.stroke();
   g.lineWidth = 3; g.strokeRect(16, 16, STORY_W - 32, STORY_H - 32);
@@ -1276,12 +1298,12 @@ async function storyPhoto(photo) {
   }
   const face = await galIcon('normal');
   if (face) g.drawImage(face, 48, y + h + 8, 176, 176);
-  return toFile(c.toDataURL('image/jpeg', 0.92), 'soba-story.jpg');
+  return c;
 }
 
-async function reviewCard(v, photo, withComment = true) {
+async function reviewCanvas(v, photo, withComment = true, crop = newCrop()) {
   const c = document.createElement('canvas'); c.width = STORY_W; c.height = STORY_H;
-  const g = c.getContext('2d'), img = await loadImage(photo);
+  const g = c.getContext('2d'), img = await cachedImage(photo);
   const face = await galIcon(galMood(v));
   const rows = v.scores ? AXES.map(([key,n]) => [axisName(v,key,n), v.scores[key]]) : [];
   if (v.scores && v.side != null) rows.push(['天ぷら・一品', v.side]);
@@ -1292,7 +1314,7 @@ async function reviewCard(v, photo, withComment = true) {
   const panel = 170 + (lineCount ? lineCount * 58 + 14 : 0) + 24 + talk + 130;
   const photoH = STORY_H - panel;
   g.fillStyle = '#710f0d'; g.fillRect(0, 0, STORY_W, STORY_H);
-  drawPhoto(g, img, photoH);
+  drawPhoto(g, img, 0, 0, STORY_W, photoH, crop);
   g.fillStyle = '#fff'; g.font = 'bold 60px sans-serif'; g.fillText(v.label, 60, photoH + 84, v.scores ? 720 : 960);
   if (v.scores) { g.fillStyle = '#f7be3c'; g.font = 'bold 84px sans-serif'; g.textAlign = 'right'; g.fillText(`★${average(v).toFixed(1)}`, 1020, photoH + 92); g.textAlign = 'left'; }
   g.fillStyle = '#ffe3a0'; g.font = '40px sans-serif'; g.fillText([jpDate(v.date), v.menu].filter(Boolean).join('・'), 60, photoH + 138, 960);
@@ -1333,7 +1355,50 @@ async function reviewCard(v, photo, withComment = true) {
     g.lineWidth = 6; g.beginPath(); g.roundRect(20, photoH + 14, STORY_W - 40, panel - 34, 30); g.stroke();
     g.lineWidth = 2; g.beginPath(); g.roundRect(32, photoH + 26, STORY_W - 64, panel - 58, 20); g.stroke();
   }
-  return toFile(c.toDataURL('image/jpeg', 0.92), 'soba-review.jpg');
+  return c;
+}
+const cardFile = (canvas, name) => toFile(canvas.toDataURL('image/jpeg', 0.92), name);
+
+// シェアの前に画像を見せて、写真の位置と大きさを指や拡大バーで直せる
+function cropShare(render, name, text) {
+  const crop = newCrop(), el = document.createElement('div');
+  el.className = 'cropper';
+  el.innerHTML = `<p>写真は指で動かせます。2本指かバーで拡大</p><canvas width="${STORY_W}" height="${STORY_H}" aria-label="シェアする画像のプレビュー"></canvas>
+    <label>拡大<input type="range" min="1" max="3" step="0.01" value="1"></label>
+    <div><button type="button" class="btn" data-x="close">やめる</button><button type="button" class="btn" data-x="reset">元に戻す</button><button type="button" class="btn primary" data-x="share">📤 シェアする</button></div>`;
+  $('#dlg').append(el);
+  const view = $('canvas', el), slider = $('input', el);
+  let drawing = false, again = false, last = null;
+  const paint = async () => {
+    if (drawing) { again = true; return; }
+    drawing = true;
+    try { do { again = false; last = await render(crop); view.getContext('2d').drawImage(last, 0, 0); } while (again); }
+    catch { toast('画像を作れませんでした。'); el.remove(); }
+    drawing = false;
+  };
+  const zoom = z => { crop.zoom = Math.min(3, Math.max(1, z)); slider.value = crop.zoom; paint(); };
+  const points = new Map();
+  view.onpointerdown = e => { view.setPointerCapture(e.pointerId); points.set(e.pointerId, {x:e.clientX, y:e.clientY}); };
+  view.onpointerup = view.onpointercancel = e => points.delete(e.pointerId);
+  view.onpointermove = e => {
+    const from = points.get(e.pointerId);
+    if (!from) return;
+    const to = {x:e.clientX, y:e.clientY}, other = [...points].find(([id]) => id !== e.pointerId)?.[1];
+    points.set(e.pointerId, to);
+    if (other) {
+      const before = Math.hypot(from.x - other.x, from.y - other.y), after = Math.hypot(to.x - other.x, to.y - other.y);
+      return before > 20 && zoom(crop.zoom * after / before);
+    }
+    const box = view.getBoundingClientRect(), scale = STORY_H / box.height;  // 画面の1pxが画像の何pxか
+    const img = images.get(el.photo);
+    Promise.resolve(img).then(i => { if (!i) return; crop.cx -= (to.x - from.x) * scale * crop.perPx / i.width; crop.cy -= (to.y - from.y) * scale * crop.perPx / i.height; paint(); });
+  };
+  slider.oninput = () => zoom(+slider.value);
+  $('[data-x="close"]', el).onclick = () => el.remove();
+  $('[data-x="reset"]', el).onclick = () => { Object.assign(crop, newCrop()); zoom(1); };
+  $('[data-x="share"]', el).onclick = async () => { if (!last) return; const file = await cardFile(last, name); el.remove(); share([file], text); };
+  paint();
+  return el;
 }
 
 async function share(files, text) {
@@ -1394,9 +1459,10 @@ async function detail(v) {
     let chosen = 0;
     const pics = d.querySelectorAll('[data-pic]');
     pics.forEach(b => b.onclick = () => { chosen = +b.dataset.pic; pics.forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); });
-    $('#sharecard').onclick = async () => share([await reviewCard(v, photos[chosen])], caption(v));
-    $('#shareplain').onclick = async () => share([await reviewCard(v, photos[chosen], false)], caption(v, false));
-    $('#sharephoto').onclick = async () => share([await storyPhoto(photos[chosen])], caption(v, false));
+    const open = (render, name, text) => { const photo = photos[chosen]; cropShare(c => render(photo, c), name, text).photo = photo; };
+    $('#sharecard').onclick = () => open((p, c) => reviewCanvas(v, p, true, c), 'soba-review.jpg', caption(v));
+    $('#shareplain').onclick = () => open((p, c) => reviewCanvas(v, p, false, c), 'soba-review.jpg', caption(v, false));
+    $('#sharephoto').onclick = () => open(storyCanvas, 'soba-story.jpg', caption(v, false));
   }
   $('#xdetail').onclick = () => d.close();
   if ($('#reorder')) $('#reorder').onclick = () => visitForm(v);
