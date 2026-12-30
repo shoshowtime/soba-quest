@@ -1296,8 +1296,6 @@ async function storyCanvas(photo, crop = newCrop(), shop = '') {
     const lh = 140, lw = lh * logo.naturalWidth / logo.naturalHeight;
     g.drawImage(logo, (STORY_W - lw)/2, y + h + 112, lw, lh);
   }
-  const face = await galIcon('normal');
-  if (face) g.drawImage(face, 48, y + h + 96, 170, 170);
   g.fillStyle = '#ffe3a0'; g.font = 'bold 56px sans-serif'; g.textAlign = 'center'; g.fillText(shop, STORY_W/2, y + h + 78, w - 20); g.textAlign = 'left';
   return c;
 }
