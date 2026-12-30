@@ -287,7 +287,10 @@ const visitsOf = key => visits.filter(v => shopKey(v) === key).sort((a,b) => a.d
 const nth = v => visitsOf(shopKey(v)).findIndex(x => x.id === v.id) + 1;
 const jpDate = d => `${+d.slice(0,4)}年${+d.slice(5,7)}月${+d.slice(8)}日`;
 const liked = v => v.liked ? '<span class="liked" aria-label="お気に入り">♥</span>' : '';
-const thumb = v => v.photo ? `<img src="${esc(v.photo)}" alt="">` : '<div class="nophoto">写真なし</div>';
+// 写真のない記録は、そばの種類やメニューに合わせて、温かい丼か冷たいざるの挿絵を出す
+const isHot = v => /温|かけ|南蛮|あったか/.test(`${v.type || ''}${v.menu || ''}`) && !/冷/.test(v.menu || '');
+const plate = v => `<div class="nophoto"><img src="plate_${isHot(v) ? 'hot' : 'cold'}.webp" alt="写真なし"></div>`;
+const thumb = v => v.photo ? `<img src="${esc(v.photo)}" alt="">` : plate(v);
 
 // お気に入り4店: ♥を付けた店を点数順に(足りなければ点数の高い店)
 function favorites(list) {
@@ -306,9 +309,10 @@ function diary(list) {
 }
 
 function filtered() {
+  const index = areaIndex(visits), inArea = v => !bookArea || (bookArea[0] === 'g' ? index.get(areaName(v))?.group === bookArea.slice(2) : areaName(v) === bookArea.slice(2));
   const q = norm(bookQuery);
   return visits.filter(v => (!q || norm([v.label, v.area, v.menu, v.memo, (v.tags || []).join(' '), v.address].join(' ')).includes(q))
-    && (!bookArea || v.area === bookArea) && (!bookTag || v.tags?.includes(bookTag)) && (!bookFav || v.liked))
+    && inArea(v) && (!bookTag || v.tags?.includes(bookTag)) && (!bookFav || v.liked))
     .sort((a,b) => b.date.localeCompare(a.date) || b.created - a.created);
 }
 
@@ -317,27 +321,31 @@ function calendar(list) {
   const cells = Array(first).fill('<span></span>');
   for (let d = 1; d <= days; d++) {
     const day = `${calMonth}-${String(d).padStart(2,'0')}`, on = list.filter(v => v.date === day), v = on.find(x => x.photo) || on[0];
-    cells.push(v ? `<button data-day="${day}">${v.photo ? `<img src="${esc(v.photo)}" alt="${esc(v.label)}">` : '🍜'}<em>${d}</em>${on.length > 1 ? `<b>${on.length}</b>` : ''}</button>` : `<span><em>${d}</em></span>`);
+    cells.push(v ? `<button data-day="${day}">${v.photo ? `<img src="${esc(v.photo)}" alt="${esc(v.label)}">` : plate(v)}<em>${d}<img src="mark_hashi.webp" alt=""></em>${on.length > 1 ? `<b>${on.length}</b>` : ''}</button>` : `<span><em>${d}</em></span>`);
   }
   return `<div class="year"><button data-cal="-1" aria-label="前の月">‹</button><b>${y}年${m}月</b><button data-cal="1" aria-label="次の月">›</button></div>
     <div class="cal">${[...'日月火水木金土'].map(x => `<i>${x}</i>`).join('')}${cells.join('')}</div><div id="daylist"></div>`;
 }
 
 function renderBook() {
-  const shops = new Set(visits.map(shopKey)).size, areas = [...new Set(visits.map(v => v.area).filter(Boolean))].sort();
+  const shops = new Set(visits.map(shopKey)).size, groups = areaGroups(visits), areas = groups.flatMap(g => g.areas);
+  if (bookArea && !groups.some(g => bookArea === 'g:' + g.name || g.areas.some(a => bookArea === 'a:' + a.name))) bookArea = '';
+  const areaOption = (val, text) => `<option value="${esc(val)}" ${val === bookArea ? 'selected' : ''}>${esc(text)}</option>`;
   const tags = [...new Set(visits.flatMap(v => v.tags || []))].sort();
   const favs = favorites(visits);
   const options = (list, cur, all) => `<option value="">${all}</option>${list.map(x => `<option ${x === cur ? 'selected' : ''}>${esc(x)}</option>`).join('')}`;
   $('#v-book').innerHTML = `<div class="stats"><div><b>${shops}</b>店</div><div><b>${visits.length}</b>杯</div><div><b>${areas.length}</b>エリア</div></div>
     ${favs.length ? `<h3>わたしの推しそば</h3><div class="favs">${favs.map(r => `<button class="card" data-shop="${esc(r.key)}">${thumb(r)}<b>${esc(r.shop)}</b><small>★${r.score}</small></button>`).join('')}</div>` : ''}
     <input id="bq" type="search" placeholder="店名・エリア・メニュー・タグで検索" value="${esc(bookQuery)}">
-    <div class="filters"><select id="barea" aria-label="エリアで絞る">${options(areas, bookArea, '全エリア')}</select><select id="btag" aria-label="タグで絞る">${options(tags, bookTag, '全タグ')}</select>
+    <div class="filters"><select id="barea" aria-label="エリアで絞る"><option value="">全エリア</option>${groups.map(g => `<optgroup label="${esc(g.name)}">${areaOption('g:' + g.name, `${g.name} すべて(${g.size}店)`)}${g.areas.map(a => areaOption('a:' + a.name, `${a.name}(${a.shops.size}店)`)).join('')}</optgroup>`).join('')}</select><select id="btag" aria-label="タグで絞る">${options(tags, bookTag, '全タグ')}</select>
       <button class="btn small likebtn ${bookFav ? 'on' : ''}" id="bfav" aria-pressed="${bookFav}">♥だけ</button></div>
+    ${visits.length ? '<button class="btn small" id="bareas">🗂 エリアを整理する</button>' : ''}
     <div class="seg tabs">${[['shops','お店'],['diary','日記'],['cal','カレンダー']].map(([k,n]) => `<button data-m="${k}" class="${bookMode===k?'on':''}">${n}</button>`).join('')}</div>
     <div id="blist"></div>`;
   $('#v-book').querySelectorAll('.favs [data-shop]').forEach(b => b.onclick = () => shopPage(b.dataset.shop));
   $('#bq').oninput = e => { bookQuery = e.target.value; renderBookList(); };
   $('#barea').onchange = e => { bookArea = e.target.value; renderBookList(); };
+  if ($('#bareas')) $('#bareas').onclick = areaManager;
   $('#btag').onchange = e => { bookTag = e.target.value; renderBookList(); };
   $('#bfav').onclick = () => { bookFav = !bookFav; renderBook(); };
   document.querySelectorAll('#v-book [data-m]').forEach(b => b.onclick = () => { bookMode = b.dataset.m; renderBook(); });
@@ -347,7 +355,7 @@ function renderBook() {
 function renderBookList() {
   const list = filtered(), keys = new Set(list.map(shopKey)), el = $('#blist');
   el.innerHTML = (bookMode === 'cal' ? calendar(list) : bookMode === 'diary' ? diary(list) :
-    `<div class="grid">${shopList().filter(r => keys.has(r.key)).sort((a,b) => b.latest.date.localeCompare(a.latest.date)).map(r => `<button class="card" data-shop="${esc(r.key)}">${r.photo ? `<img src="${esc(r.photo)}" alt="">` : '<div class="nophoto">写真なし</div>'}
+    `<div class="grid">${shopList().filter(r => keys.has(r.key)).sort((a,b) => b.latest.date.localeCompare(a.latest.date)).map(r => `<button class="card" data-shop="${esc(r.key)}">${r.photo ? `<img src="${esc(r.photo)}" alt="">` : plate(r.latest)}
       <span class="score">${r.score}</span><b>${esc(r.shop)}</b><small>${r.n}回・最新 ${esc(r.latest.date)} ${r.liked ? '<span class="liked">♥</span>' : ''}</small></button>`).join('')}</div>`)
     + (list.length ? '' : `<p class="empty">${visits.length ? '条件に合う記録がありません。' : 'まだ記録がありません。下の「記録」から最初の一杯を残しましょう。'}</p>`);
   const openShop = id => shopPage(shopKey(visits.find(v => v.id === id)));
@@ -372,27 +380,51 @@ function histogram(list) {
   return `<h3>点数の分布</h3><div class="histo">${n.map((c,i) => `<div title="${i}点: ${c}杯"><small>${c || ''}</small><i style="height:${Math.round(c/max*70)}px"></i><span>${i}</span></div>`).join('')}</div>`;
 }
 
+// ごほうびスタンプ: 名前・今の数・もらえる数。絵は stamp_01〜12
+function stampBook() {
+  const shops = new Set(visits.map(shopKey)).size, types = new Set(visits.map(v => v.type)).size, count = f => visits.filter(f).length;
+  const inMonths = (...m) => count(v => m.includes(+v.date.slice(5,7)));
+  return [
+    ['初めての一杯', visits.length, 1], ['10店制覇', shops, 10], ['50店制覇', shops, 50], ['現地スタンプ10', count(v => v.stamp), 10],
+    ['種類コンプ5', types, 5], ['十割好き', count(v => v.type === '十割'), 5], ['常連さん', Math.max(0, ...shopList().map(r => r.n)), 5], ['春そば3杯', inMonths(3,4,5), 3],
+    ['夏そば5杯', inMonths(6,7,8), 5], ['新そばハンター', inMonths(9,10,11), 3], ['冬そば3杯', inMonths(12,1,2), 3], ['年越しそば', count(v => v.date.endsWith('-12-31')), 1],
+  ].map(([name, now, goal], i) => ({name, now: Math.min(now, goal), goal, got: now >= goal, img: `stamp_${String(i+1).padStart(2,'0')}.webp`}));
+}
+// 動く飾り。画像が無い時や、動きを減らす設定の時は出さない
+const fx = name => {
+  if (calmMotion()) return '';
+  const id = 'fx' + uid();
+  // 毎回新しい URL にして、最初のコマから再生する
+  fetch(name + '.webp').then(r => r.ok ? r.blob() : Promise.reject()).then(b => {
+    const el = document.getElementById(id), url = URL.createObjectURL(b);
+    if (!el) return URL.revokeObjectURL(url);
+    el.onload = () => { el.hidden = false; URL.revokeObjectURL(url); }; el.src = url;
+  }).catch(() => {});
+  return `<img class="fx" id="${id}" alt="" hidden>`;
+};
+// 新しくもらったスタンプを、1つずつ押して見せる
+function stampGet(list) {
+  const d = $('#dlg'), [s, ...rest] = list;
+  if (!s) return d.close();
+  const got = stampBook().filter(x => x.got).length;
+  d.innerHTML = `<div class="stampget"><h2 class="goldbar">スタンプGET！</h2><div class="press">${fx('fx_stamp')}<img class="ink" src="${s.img}" alt=""></div><h3>${esc(s.name)}</h3><p class="note">スタンプ帳 ${got} / 12</p><button class="btn primary" id="ok">${rest.length ? '次のスタンプ' : 'やった〜🎉'}</button></div>`;
+  if (!d.open) d.showModal();
+  d.scrollTop = 0; d.oncancel = null;
+  $('#ok').onclick = () => stampGet(rest);
+}
+
 function renderGal() {
   const p = progress(visits);
-  const shops = new Set(visits.map(shopKey)).size, types = new Set(visits.map(v => v.type)).size;
-  const inMonths = (...m) => visits.filter(v => m.includes(+v.date.slice(5,7))).length;
+  const book = stampBook();
   const hime = p.next ? 0 : 1 + Math.floor((p.xp - STAGES[p.stage].xp) / 1000);
-  const badges = [
-    ['初めての一杯', visits.length >= 1], ['10店制覇', shops >= 10], ['50店制覇', shops >= 50],
-    ['現地スタンプ10', visits.filter(v => v.stamp).length >= 10], ['種類コンプ5', types >= 5],
-    ['十割好き', visits.filter(v => v.type === '十割').length >= 5],
-    ['常連さん', shopList().some(r => r.n >= 5)], ['春そば3杯', inMonths(3,4,5) >= 3], ['夏そば5杯', inMonths(6,7,8) >= 5],
-    ['新そばハンター', inMonths(9,10,11) >= 3], ['冬そば3杯', inMonths(12,1,2) >= 3], ['年越しそば', visits.some(v => v.date.endsWith('-12-31'))],
-  ];
-  const areas = {};
-  visits.filter(v => v.area).forEach(v => (areas[v.area.trim()] ||= new Set()).add(shopKey(v)));
   $('#v-gal').innerHTML = `<div class="stage">${gal(p.stage, p.branch, 160)}${userName() ? `<p class="hello">${esc(userName())}っち、おつ〜💖</p>` : ''}<h2>Lv.${p.level} ${esc(galName(p))}</h2>${bar(p)}
       <p>${p.next ? `次の進化まで あと ${p.next.xp - p.xp} XP` : `姫ランク ★${hime}(次の★まで ${1000 - (p.xp - STAGES[p.stage].xp) % 1000} XP)`}</p></div>
     ${accountCard()}
     <button class="btn" id="tofriends">👥 フレンズ</button>
     <h3>進化の道</h3><div class="evo">${STAGES.map((s,i) => `<div class="${i>p.stage?'locked':''}">${gal(i, p.branch, 60)}<small>${i>p.stage ? '???' : s.name}</small></div>`).join('')}</div>
-    <h3>バッジ</h3><div class="badges">${badges.map(([n,ok]) => `<span class="${ok?'on':''}">${n}</span>`).join('')}</div>
-    <h3>エリア制覇</h3>${Object.entries(areas).sort((a,b) => b[1].size-a[1].size).map(([a,s]) => `<div class="row"><span>${esc(a)}</span><b>${s.size}店</b></div>`).join('') || '<p class="empty">記録にエリアを入れると、ここに並びます。</p>'}
+    <h3>スタンプ帳 ${book.filter(s => s.got).length} / ${book.length}</h3><div class="stampbook">${book.map(s => `<div class="${s.got ? 'got' : ''}"><i><img src="${s.img}" alt="" loading="lazy"></i><b>${s.name}</b><small>${s.got ? 'GET！' : `${s.now} / ${s.goal}`}</small></div>`).join('')}</div>
+    <h3>エリア制覇</h3>${areaGroups(visits).map(g => `<details class="agroup" ${g.name === '東京' ? 'open' : ''}><summary><b>${esc(g.name)}</b><small>${g.areas.length}エリア・${g.size}店</small></summary>${g.areas.map(a => `<div class="row"><span>${esc(a.name)}</span><b>${a.shops.size}店</b></div>`).join('')}</details>`).join('') || '<p class="empty">記録にエリアを入れると、ここに並びます。</p>'}
+    ${visits.length ? '<button class="btn small" id="gareas">🗂 エリアを整理する</button>' : ''}
     <h3>経験値の入り方</h3><p class="note">レベルが上がるほど、次のレベルまでに必要な XP は増えます。写真つき記録 +10、初めての店 +20、初めての種類 +15、現地スタンプ +10。写真のない記録と、同じ日の同じ店の2回目は 0 です。</p>
     <h3>データのバックアップ</h3><p class="note">ログインしていない時、記録はこのスマホの中だけに保存されます。クラウドに保存していても、ときどき書き出して保管してください。</p>
     <p class="note">${backupStatus()}<br><span id="persist"></span></p>
@@ -401,6 +433,7 @@ function renderGal() {
   $('#verify').onchange = e => { verifyBackup(e.target.files[0]); e.target.value = ''; };
   $('#export').onclick = exportData;
   $('#account').onclick = accountForm;
+  if ($('#gareas')) $('#gareas').onclick = areaManager;
   $('#tofriends').onclick = () => show('friends');
   $('#import').onchange = e => importData(e.target.files[0]);
 }
@@ -459,20 +492,34 @@ function renderRank() {
   if (top.length) $('#share').onclick = () => shareImage($('#v-rank h2').textContent, list, top);
 }
 
-function shareImage(title, list, top) {
+async function shareImage(title, list, top) {
+  const corner = await loadImage('corner_gold.webp').catch(() => null);
   const c = document.createElement('canvas'); c.width = 1080; c.height = 1350;
   const g = c.getContext('2d');
   g.fillStyle = '#710f0d'; g.fillRect(0,0,1080,1350);
-  g.fillStyle = '#f7be3c'; g.font = 'bold 72px sans-serif'; g.fillText(title, 70, 140);
-  g.fillStyle = '#fff'; g.font = '44px sans-serif'; g.fillText(`${userName() ? userName() + 'の ' : ''}${list.length}杯 / ${new Set(list.map(shopKey)).size}店`, 70, 220, 940);
+  g.strokeStyle = '#c8953f'; g.lineWidth = 3; g.strokeRect(28, 28, 1024, 1294);
+  // 左上用の飾りを、4つの角に向きを変えて置く
+  if (corner) for (const [x, y, sx, sy] of [[18,18,1,1], [1062,18,-1,1], [18,1332,1,-1], [1062,1332,-1,-1]]) {
+    g.save(); g.translate(x, y); g.scale(sx, sy); g.drawImage(corner, 0, 0, 210, 210); g.restore();
+  }
+  g.textAlign = 'center';
+  g.fillStyle = '#f7be3c'; g.font = 'bold 72px sans-serif'; g.fillText(title, 540, 150, 640);
+  g.fillStyle = '#fff'; g.font = '44px sans-serif'; g.fillText(`${userName() ? userName() + 'の ' : ''}${list.length}杯 / ${new Set(list.map(shopKey)).size}店`, 540, 226, 640);
+  g.textAlign = 'left';
   top.forEach((r,i) => {
-    const y = 340 + i*92;
-    g.fillStyle = '#ffe3a0'; g.font = 'bold 48px sans-serif'; g.fillText(i+1, 70, y);
-    g.fillStyle = '#fff'; g.font = '46px sans-serif'; g.fillText(r.shop, 170, y, 640);
-    g.textAlign = 'right'; g.fillText(`${r.count}回`, 1010, y); g.textAlign = 'left';
+    const y = 338 + i*84;
+    g.fillStyle = '#ffe3a0'; g.font = 'bold 46px sans-serif'; g.fillText(i+1, 90, y);
+    // 長い店名は、つぶさずに文字を小さくして、それでも入らなければ「…」にする
+    g.fillStyle = '#fff'; g.font = '44px sans-serif';
+    if (g.measureText(r.shop).width > 560) g.font = '34px sans-serif';
+    const [name, more] = wrapText(g, r.shop, 560);
+    g.fillText(more ? name.slice(0, -1) + '…' : name, 170, y);
+    g.textAlign = 'right'; g.fillStyle = '#e6d3bd'; g.font = '38px sans-serif'; g.fillText(`${r.count}回`, 830, y);
+    if (r.avg != null) { g.fillStyle = '#f7be3c'; g.font = 'bold 48px sans-serif'; g.fillText(`${r.avg.toFixed(1)}点`, 990, y); }
+    g.textAlign = 'left';
   });
   const logo = $('.logo');
-  if (logo?.complete && logo.naturalWidth) g.drawImage(logo, 330, 1195, 420, 420*logo.naturalHeight/logo.naturalWidth);
+  if (logo?.complete && logo.naturalWidth) g.drawImage(logo, 330, 1160, 420, 420*logo.naturalHeight/logo.naturalWidth);
   c.toBlob(async blob => {
     const file = new File([blob], 'soba-ranking.png', {type:'image/png'});
     if (navigator.canShare?.({files:[file]})) return navigator.share({files:[file]}).catch(() => {});
@@ -509,6 +556,7 @@ async function askGal(useMap) {
   const b = $('#ask');
   b.disabled = true;
   loading(true);
+  loadingBox?.insertAdjacentHTML('beforeend', `<div class="searching"><div>${fx('fx_steam')}<img src="choko.webp" alt=""></div><b>そば屋さがし中…</b></div>`);
   try {
     let center, from = '現在地';
     if (!useMap) {
@@ -602,6 +650,7 @@ function suggest(list, i, center, from) {
     $('#replies').innerHTML = items.map(([t], n) => `<button class="btn small reply" data-n="${n}">${esc(t)}</button>`).join('');
     $('#replies').querySelectorAll('button').forEach(b => b.onclick = () => { const [t, fn] = items[+b.dataset.n]; say(t, true); fn(); });
   };
+  let info = null;
   const top = () => choices([
     ['どうやって行くの？', () => { route(); top(); }],
     ['何食べたらいい？', () => {
@@ -616,11 +665,23 @@ function suggest(list, i, center, from) {
     ['どんなお店？', async () => {
       $('#replies').innerHTML = '';
       const mine = sister ? `てか別の店舗は★${sister.score}(${sister.n}回)つけてたじゃん！覚えてるうちすごくない？📝` : 'うちら初見のお店じゃん！行ったら経験値爆上がりでアツすぎ📈🔥';
-      let text = '営業時間、調べられなくてぴえん🥲 閉まってたら萎えるから行く前に見てこ！', html = '';
-      if (s.gid) try { const g = await gDetails(s.gid); html = gInfoHtml(g); text = 'Googleの情報、持ってきたよ〜🔍✨ 下見てみ！'; } catch {}
-      if (!$('#chat')) return;
-      say(`${text} ${mine}`);
-      if (html) $('#chat').insertAdjacentHTML('beforeend', html);
+      const chat = $('#chat');
+      // 同じお店をもう一度聞いた時は、取り直さずに言い方だけ変える
+      if (s.gid) try { info ||= await gDetails(s.gid); } catch {}
+      if (!chat.isConnected) return;
+      if (!info) say(`お店の情報、調べられなくてぴえん🥲 閉まってたら萎えるから行く前に見てこ！ ${mine}`);
+      else {
+        const today = info.regularOpeningHours?.weekdayDescriptions?.[(new Date().getDay() + 6) % 7]?.replace(/^[^:：]*[:：]\s*/, '');
+        const gone = info.businessStatus === 'CLOSED_PERMANENTLY';
+        if (gone) say('待って、ここ閉業してるって…😭 別の店にしよ！');
+        else if (info.businessStatus === 'CLOSED_TEMPORARILY') say('いま一時休業中らしい🥲 行く前に絶対チェックして！');
+        if (!gone) galReview({texts: (info.reviews || []).map(r => r.text), rating: info.rating, count: info.userRatingCount}).forEach(t => say(t));
+        if (today && (!info.businessStatus || info.businessStatus === 'OPERATIONAL')) say(/休/.test(today) ? 'あ、今日は定休日っぽい！！😱 別の日にしよ' : `ちなみに今日の営業は ${today} だよ⏰`);
+        if (!gone) say(mine);
+        chat.insertAdjacentHTML('beforeend', `<details class="gmore"><summary>営業時間・口コミの原文を見る</summary>${gInfoHtml(info)}</details><p class="gattr">口コミ・評価: <span translate="no">Google Maps</span></p>`);
+        // 長い口コミはタップで全部読める
+        chat.onclick = e => e.target.closest('.greview p')?.classList.toggle('open');
+      }
       top();
     }],
     ['行く！', () => {
@@ -749,7 +810,7 @@ const WISH_ICONS = {
 };
 function wishCard(w, m) {
   const site = safeUrl(w.url);
-  return `<div class="wish slim"><div class="wishhead"><span class="wishname"><b>${esc(w.name)}</b>${w.note === GAL_PICK ? `<img class="galmark" src="${galFile(progress(visits).stage, 'face.png')}" alt="ギャルのおすすめ" title="ギャルのおすすめ">` : ''}${m < 1e9 ? `<small>${dist(m)}</small>` : ''}</span>${site ? `<a class="wicon" href="${esc(site)}" target="_blank" rel="noopener" aria-label="お店のリンク">${WISH_ICONS.link}</a>` : ''}<button class="wicon" data-ed="${esc(w.id)}" aria-label="編集">${WISH_ICONS.edit}</button></div>${w.note && w.note !== GAL_PICK ? `<p>${esc(w.note)}</p>` : ''}
+  return `<div class="wish slim"><img class="shiori" src="shiori.webp" alt=""><div class="wishhead"><span class="wishname"><b>${esc(w.name)}</b>${w.note === GAL_PICK ? `<img class="galmark" src="${galFile(progress(visits).stage, 'face.png')}" alt="ギャルのおすすめ" title="ギャルのおすすめ">` : ''}${m < 1e9 ? `<small>${dist(m)}</small>` : ''}</span>${site ? `<a class="wicon" href="${esc(site)}" target="_blank" rel="noopener" aria-label="お店のリンク">${WISH_ICONS.link}</a>` : ''}<button class="wicon" data-ed="${esc(w.id)}" aria-label="編集">${WISH_ICONS.edit}</button></div>${w.note && w.note !== GAL_PICK ? `<p>${esc(w.note)}</p>` : ''}
     <div class="wishbtns"><a class="chip" href="${esc(placeLink(w))}" target="_blank" rel="noopener">${WISH_ICONS.pin}Maps</a><a class="chip" href="${tabelog(w.name)}" target="_blank" rel="noopener">${WISH_ICONS.bowl}食べログ</a><button class="chip" data-go="${esc(w.id)}">${WISH_ICONS.check}行った</button><button class="chip" data-info="${esc(w.id)}">★ 口コミ</button></div></div>`;
 }
 
@@ -838,7 +899,7 @@ const dropDraft = () => tx('photos','readwrite', s => s.delete('draft'));
 
 async function visitForm(v, wish, again, draft) {
   const d = $('#dlg');
-  const base = again ? {shop:again.shop, branch:again.branch || '', area:again.area, address:again.address || '', type:again.type, date: today(), scores:null, special:again.special || '', side:null, price:'', memo:'', menu:'', photo:'', visibility: shareDefault() ? 'public' : 'private', loc:again.loc, stamp:false} : null;
+  const base = again ? {shop:again.shop, branch:again.branch || '', area:again.area, areaGroup:again.areaGroup || '', address:again.address || '', type:again.type, date: today(), scores:null, special:again.special || '', side:null, price:'', memo:'', menu:'', photo:'', visibility: shareDefault() ? 'public' : 'private', loc:again.loc, stamp:false} : null;
   const cur = v || base || {shop: wish?.name || '', area:'', type: TYPES[0], date: today(), scores:{}, special:'', side:null, price:'', memo:'', menu:'', photo:'', visibility: shareDefault() ? 'public' : 'private', loc: null, stamp:false};
   const MAX_PHOTOS = 8;
   let photos = v ? [...await fullPhotos(v)] : [], gps = null, busy = false, saving = false, picked = null, dirty = false, draftTimer, holdDraft = !v && !draft;
@@ -852,7 +913,8 @@ async function visitForm(v, wish, again, draft) {
     <label>支店名(チェーン店のとき)<input name="branch" value="${esc(cur.branch || '')}" placeholder="例: 神田店"></label>
     <label id="whichbox" hidden>どのお店？<select id="which"></select></label>
     <label>住所<input name="address" value="${esc(cur.address || '')}" placeholder="ロケーションで自動入力"></label>
-    <label>エリア<input name="area" value="${esc(cur.area)}" placeholder="例: 神田"></label>
+    <div class="areabox"><span>エリア</span><input type="hidden" name="area" value="${esc(cur.area)}"><input type="hidden" name="areaGroup" value="${esc(cur.areaGroup || '')}">
+      <button type="button" class="areabtn" id="areabtn" aria-expanded="false"></button><div id="areapick" class="areapick" hidden></div></div>
     <label>そばの種類<select name="type">${TYPES.map(t => `<option ${t===cur.type?'selected':''}>${t}</option>`).join('')}</select></label>`;
   d.innerHTML = `<form>${xClose('cancel')}<h2>${v ? '記録を編集' : again ? `また来た！ ${visitsOf(shopKey(again)).length + 1}回目` : 'そばを記録'}</h2>
     ${again ? `<p class="note"><b>${esc(again.label)}</b></p>` : ''}
@@ -900,6 +962,18 @@ async function visitForm(v, wish, again, draft) {
     return true;
   };
   d.oncancel = e => { if (!leave()) e.preventDefault(); };
+  // エリア: 一覧から選ぶか、新しく作る
+  let areaByHand = !!cur.area;
+  const showArea = () => $('#areabtn').innerHTML = form.elements.area.value ? `<b>${esc(form.elements.area.value)}</b><i>変える</i>` : '<span>エリアを選ぶ・作る</span><i>▾</i>';
+  const setArea = (name, group = '') => { form.elements.area.value = name; form.elements.areaGroup.value = group; showArea(); };
+  const areaOpen = on => { $('#areapick').hidden = !on; $('#areabtn').setAttribute('aria-expanded', on); };
+  $('#areabtn').onclick = () => {
+    if (!$('#areapick').hidden) return areaOpen(false);
+    const loc = picked || cur.loc || visits.find(x => x.loc && norm(x.shop) === norm(form.elements.shop.value))?.loc;
+    areaPicker($('#areapick'), {area: form.elements.area.value, loc, address: form.elements.address.value}, (name, group) => { areaByHand = true; setArea(name, group); areaOpen(false); touch(); });
+    areaOpen(true);
+  };
+  showArea();
   let dateTouched = false;
   form.elements.date.oninput = () => dateTouched = true;
   const update = () => {
@@ -988,7 +1062,8 @@ async function visitForm(v, wish, again, draft) {
     picked = p;
     if (!addressOnly) { form.elements.shop.value = p.name; form.elements.branch.value = p.branch || ''; form.elements.shop.onchange(); }
     form.elements.address.value = p.address || '';
-    if (p.area) form.elements.area.value = p.area;
+    // 場所に合うエリアを入れておく(自分で選んだ後は変えない)
+    if (!areaByHand) { const name = suggestAreas(visits, {loc:p, address:p.address})[0] || (p.area || '').replace(/[0-9０-９一二三四五六七八九十]+丁目.*$/, ''); setArea(name); areaOpen(false); }
     touch();
     // お店の近くにいれば、そのまま現地スタンプの対象にする
     if (here && here.acc <= STAMP_ACCURACY && !v) { gps = here; if (meters(here, p) <= STAMP_METERS) $('#gps').textContent = 'お店の近くにいます(現地スタンプ対象)'; }
@@ -1008,7 +1083,7 @@ async function visitForm(v, wish, again, draft) {
       if (!e) continue;
       if (e.type === 'checkbox') e.checked = val; else e.value = val;
     }
-    photos = [...draft.photos]; picked = draft.loc; dirty = true; typed = true; rateTouched = true; dateTouched = true;
+    photos = [...draft.photos]; picked = draft.loc; dirty = true; typed = true; rateTouched = true; dateTouched = true; areaByHand = !!form.elements.area.value; showArea();
     thumbs(); update(); label(); rateBox(); $('#sidebox').hidden = !$('#hasside').checked;
   };
   if (draft) applyDraft();
@@ -1047,7 +1122,7 @@ async function visitForm(v, wish, again, draft) {
     const rec = {
       id: v?.id || uid(), created: v?.created || Date.now(), updated: Date.now(), shop, photo: thumbUrl, photoCount: photos.length,
       address: f.get('address').trim(), branch: f.get('branch').trim(), menu: f.get('menu').trim(),
-      region: 'jp', area: f.get('area').trim(), type: f.get('type'), date: f.get('date'),
+      region: 'jp', area: f.get('area').trim(), areaGroup: f.get('areaGroup'), type: f.get('type'), date: f.get('date'),
       scores: $('#rate').checked ? Object.fromEntries(AXES.map(([k]) => [k, +f.get(k)])) : null,
       special: f.get('specialName').trim(),
       side: $('#hasside').checked ? +f.get('side') : null,
@@ -1079,7 +1154,7 @@ async function visitForm(v, wish, again, draft) {
       else note = '登録された店の場所から離れているので、スタンプは付きません。';
     }
     if (gid && rec.loc) rec.loc = {...rec.loc, gid};
-    const before = progress(visits);
+    const before = progress(visits), had = new Set(stampBook().filter(s => s.got).map(s => s.name));
     const done = !v && (wish ? wished : wishes.find(w => norm(w.name) === norm(shop) && (!w.loc || !rec.loc || meters(w.loc, rec.loc) <= STAMP_METERS)));
     try {
       await txAll(store => {
@@ -1092,7 +1167,7 @@ async function visitForm(v, wish, again, draft) {
     const after = progress(visits);
     const undo = async () => { await txAll(store => { store('visits').delete(rec.id); store('photos').delete(rec.id); if (done) store('wishes').put(done); }); await refresh(); };
     const finish = () => {
-      if (!v) feed(before, after, note, undo);
+      if (!v) feed(before, after, note, undo, stampBook().filter(s => s.got && !had.has(s.name)));
       else if (after.stage > before.stage) evolved(after);
       else toast(note || (after.xp > before.xp ? `+${after.xp - before.xp} XP！` : '保存しました。'));
     };
@@ -1144,8 +1219,85 @@ function result(v, label, next) {
 
 function evolved(p) {
   const d = $('#dlg');
-  d.innerHTML = `<div class="evolved">${gal(p.stage, p.branch, 160)}<h2>進化しちゃったんだけど！？🥹✨</h2><p>${esc(galName(p))}</p><button class="btn primary" id="ok">あげ〜🎉</button></div>`;
+  d.innerHTML = `<div class="evolved">${fx('fx_levelup')}${gal(p.stage, p.branch, 160)}<h2>進化しちゃったんだけど！？🥹✨</h2><p>${esc(galName(p))}</p><button class="btn primary" id="ok">あげ〜🎉</button></div>`;
   d.showModal(); $('#ok').onclick = () => d.close();
+}
+
+/* ---------- エリアを選ぶ・整理する ---------- */
+const PREFS = '北海道 青森 岩手 宮城 秋田 山形 福島 茨城 栃木 群馬 埼玉 千葉 東京 神奈川 新潟 富山 石川 福井 山梨 長野 岐阜 静岡 愛知 三重 滋賀 京都 大阪 兵庫 奈良 和歌山 鳥取 島根 岡山 広島 山口 徳島 香川 愛媛 高知 福岡 佐賀 長崎 熊本 大分 宮崎 鹿児島 沖縄'.split(' ');
+const groupList = groups => `<datalist id="agroups">${[...new Set([...groups.map(g => g.name), ...PREFS])].map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+// カテゴリーのタブ → エリアの順に選ぶ。無ければ、その場で新しく作る
+function areaPicker(box, {area, loc, address}, onPick) {
+  const index = areaIndex(visits), groups = areaGroups(visits), tips = suggestAreas(visits, {loc, address});
+  if (!groups.some(g => g.name === '東京')) groups.unshift({name:'東京', areas:[], size:0});
+  let tab = index.get(area)?.group || index.get(tips[0])?.group || (tips.length ? '東京' : groups.find(g => g.name === prefOf(address))?.name) || groups[0].name;
+  const chip = (name, small = '', cls = '') => `<button type="button" class="chip ${cls} ${name === area ? 'on' : ''}" data-area="${esc(name)}">${esc(name)}${small ? `<small>${small}</small>` : ''}</button>`;
+  // 定番のエリアを選んだ時は東京、自分のエリアを選んだ時は、今のカテゴリーを引き継ぐ
+  const choose = name => { const a = index.get(name); onPick(name, a ? Object.keys(a.own).length ? a.group : '' : TOKYO_AREAS.some(t => t[0] === name) ? '東京' : ''); };
+  const draw = () => {
+    const now = groups.find(g => g.name === tab), preset = tab === '東京' ? TOKYO_AREAS.map(t => t[0]).filter(n => !index.has(n)) : [];
+    box.innerHTML = `${tips.length ? `<p class="note">📍 この場所なら</p><div class="chiprow">${tips.map(n => chip(n, '', 'tip')).join('')}</div>` : ''}
+      <div class="atabs">${groups.map(g => `<button type="button" data-tab="${esc(g.name)}" class="${g.name === tab ? 'on' : ''}">${esc(g.name)}</button>`).join('')}</div>
+      ${now.areas.length ? `<div class="chiprow">${now.areas.map(a => chip(a.name, `${a.shops.size}店`)).join('')}</div>` : ''}
+      ${preset.length ? `<details ${now.areas.length ? '' : 'open'}><summary>東京の定番エリアから選ぶ</summary><div class="chiprow">${preset.map(n => chip(n, '', 'preset')).join('')}</div></details>` : ''}
+      <p class="note">＋ 新しく作る</p><div class="anew"><input id="anew" maxlength="20" placeholder="エリア名" aria-label="新しいエリア名"><input id="anewg" maxlength="12" list="agroups" value="${esc(tab === 'その他' ? prefOf(address) : tab)}" placeholder="カテゴリー" aria-label="カテゴリー">${groupList(groups)}<button type="button" class="btn small primary" id="aadd">決定</button></div>
+      ${area ? '<button type="button" class="btn small" id="aclear">エリアなしにする</button>' : ''}`;
+    box.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; draw(); });
+    box.querySelectorAll('[data-area]').forEach(b => b.onclick = () => choose(b.dataset.area));
+    const add = () => {
+      const name = box.querySelector('#anew').value.trim(), group = box.querySelector('#anewg').value.trim();
+      if (!name) return toast('エリア名を入れてください。');
+      // 同じ名前がもうあれば、新しく作らずにそれを使う
+      const same = [...index.keys()].find(n => norm(n) === norm(name));
+      if (same) choose(same); else onPick(name, group);
+    };
+    box.querySelector('#aadd').onclick = add;
+    box.querySelectorAll('.anew input').forEach(i => { i.oninput = e => e.stopPropagation(); i.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); add(); } }; });
+    if (area) box.querySelector('#aclear').onclick = () => onPick('', '');
+  };
+  draw();
+}
+async function putArea(list, area, areaGroup) {
+  try { await txAll(store => list.forEach(v => store('visits').put(stored({...v, area, areaGroup})))); }
+  catch { toast('保存できませんでした。'); return false; }
+  await refresh(); return true;
+}
+// 今までの記録のエリアを、まとめて直す画面
+function areaManager() {
+  const d = $('#dlg'), top = d.open ? d.scrollTop : 0, groups = areaGroups(visits), shops = shopList(), none = shops.filter(r => !areaName(r.latest));
+  const shopBtn = r => `<button class="place" data-shop="${esc(r.key)}"><b>${esc(r.shop)}</b><small>${areaName(r.latest) ? 'タップでエリアを変える' : suggestAreas(visits, {loc:r.loc, address:r.address})[0] ? `おすすめ: ${esc(suggestAreas(visits, {loc:r.loc, address:r.address})[0])}` : 'タップでエリアを選ぶ'}</small></button>`;
+  d.innerHTML = `<div class="amanage">${xClose('close')}<h2>エリアを整理する</h2>
+    ${none.length ? `<h3>エリアがまだのお店</h3>${none.map(shopBtn).join('')}` : ''}
+    ${groups.map(g => `<h3>${esc(g.name)}<small>${g.size}店</small></h3>${g.areas.map(a => `<details><summary><b>${esc(a.name)}</b><small>${a.shops.size}店</small></summary><button class="btn small" data-edit="${esc(a.name)}">✎ 名前・カテゴリーを直す</button>${shops.filter(r => areaName(r.latest) === a.name).map(shopBtn).join('')}</details>`).join('')}`).join('')}</div>`;
+  if (!d.open) d.showModal();
+  d.scrollTop = top; d.oncancel = null;
+  $('#close').onclick = () => d.close();
+  d.querySelectorAll('[data-shop]').forEach(b => b.onclick = () => {
+    const r = shops.find(x => x.key === b.dataset.shop);
+    d.innerHTML = `<div>${xClose('close')}<h2>${esc(r.shop)}</h2><p class="note">エリアを選んでね(この店の記録 ${r.n}件に入ります)</p><div id="areapick" class="areapick"></div><div class="actions"><button class="btn" id="back">戻る</button></div></div>`;
+    d.scrollTop = 0;
+    $('#close').onclick = () => d.close(); $('#back').onclick = areaManager;
+    areaPicker($('#areapick'), {area: areaName(r.latest), loc: r.loc, address: r.address}, async (name, group) => { if (await putArea(visitsOf(r.key), name, group)) areaManager(); });
+  });
+  d.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
+    const a = areaIndex(visits).get(b.dataset.edit);
+    d.innerHTML = `<form><h2>エリアを直す</h2><p class="note">${a.shops.size}店・記録 ${a.n}件をまとめて直します。ほかのエリアと同じ名前にすると、ひとつにまとまります。</p>
+      <label>エリア名<input name="area" required maxlength="20" value="${esc(a.name)}"></label>
+      <label>カテゴリー<input name="group" maxlength="12" list="agroups" value="${esc(a.group)}" placeholder="例: 東京"></label>${groupList(groups)}
+      <div class="actions"><button type="button" class="btn" id="cancel">やめる</button><button class="btn primary">保存</button></div></form>`;
+    d.scrollTop = 0;
+    $('#cancel').onclick = areaManager;
+    $('form', d).onsubmit = async e => {
+      e.preventDefault();
+      const f = new FormData(e.target), typed = f.get('area').trim(), index = areaIndex(visits);
+      if (!typed) return toast('エリア名を入れてください。');
+      const name = [...index.keys()].find(n => n !== a.name && norm(n) === norm(typed)) || typed, group = f.get('group').trim(), into = name !== a.name && index.get(name);
+      if (into && !confirm(`「${a.name}」を「${name}」にまとめます。よいですか？`)) return;
+      // カテゴリーが混ざらないように、まとめ先の記録にも同じカテゴリーを入れる
+      const cat = into && group === a.group ? into.group : group;
+      if (await putArea(visits.filter(v => areaName(v) === a.name || (into && areaName(v) === name)), name, cat)) areaManager();
+    };
+  });
 }
 
 // お店の名前・支店をまとめて直す(記録と点数はそのまま)
@@ -1384,16 +1536,17 @@ async function detail(v) {
 }
 
 /* ---------- そばをあげる演出 ---------- */
-function feed(before, after, note, undo) {
+function feed(before, after, note, undo, stamps = []) {
   const d = $('#dlg'), gain = after.xp - before.xp, evolves = after.stage > before.stage, timers = [];
   const pct = p => p.next ? Math.round((p.xp - STAGES[p.stage].xp) / (p.next.xp - STAGES[p.stage].xp) * 100) : 100;
-  d.innerHTML = `<div class="feed"><div class="yard"><div id="who">${gal(before.stage, before.branch, 160)}</div><div id="fx"></div></div>
+  d.innerHTML = `<div class="feed"><div class="yard"><div id="who">${gal(before.stage, before.branch, 160)}</div><div id="fx"></div><div class="steam">${fx('fx_steam')}<img src="stamp_01.webp" alt=""></div></div>
     <h2 id="say" aria-live="polite">え、そばくれんの！？神〜🍜✨</h2><div class="xp"><i id="gauge" style="width:${pct(before)}%"></i></div>
     <p class="note" id="sub">Lv.${before.level} ${esc(galName(before))}</p><button class="btn primary" id="ok">とじる</button><button class="btn small" id="undo">この記録を取り消す</button></div>`;
   d.showModal(); d.scrollTop = 0;
   const stop = () => timers.forEach(clearTimeout);
-  d.oncancel = stop;
-  $('#ok').onclick = () => { stop(); d.close(); };
+  const leave = () => { stop(); stampGet(stamps); };
+  d.oncancel = e => { if (stamps.length) { e.preventDefault(); leave(); } else stop(); };
+  $('#ok').onclick = leave;
   $('#undo').onclick = async () => { if (!confirm('いま保存した記録を取り消しますか？')) return; stop(); await undo(); d.close(); toast('取り消しました。'); };
   const quick = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const at = (ms, fn) => quick ? fn() : timers.push(setTimeout(fn, ms));
@@ -1410,6 +1563,7 @@ function feed(before, after, note, undo) {
     at(4200, () => { $('.yard').classList.add('flash'); $('#say').textContent = 'え、待って待って！？うち光ってね！？😳💫'; });
     at(5400, () => {
       $('.yard').classList.remove('flash'); who.dataset.play = '0'; who.innerHTML = gal(after.stage, after.branch, 160);
+      $('.yard').insertAdjacentHTML('beforeend', fx('fx_levelup'));
       dance(who, after.stage, 160); $('#say').textContent = 'やばやばやば！！進化したんだけど〜🥹✨';
       $('#gauge').style.width = pct(after) + '%';
       $('#sub').textContent = `Lv.${after.level} ${galName(after)}`;

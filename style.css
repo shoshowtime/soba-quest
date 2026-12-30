@@ -472,3 +472,69 @@ dialog .xbar+h2,dialog .xbar+.review-head{padding-right:46px}
 .radarbox .hi dd{color:#9bdc6a}
 .radarbox .lo dd{color:#ffb03a}
 .review-head~.radarbox{margin:12px 0}
+.gmore{margin:8px 0}
+.gmore summary{padding:8px 0;font-size:13px;color:var(--red);cursor:pointer}
+
+/* ---------- エリア ---------- */
+.areabox{margin-top:10px;font-size:13px;font-weight:600}
+.areabtn{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:46px;margin-top:4px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;font-size:15px;text-align:left}
+.areabtn i{font-style:normal;font-size:12px;color:var(--red)}
+.areabtn span{color:var(--muted);font-weight:400}
+.areapick{margin-top:6px;padding:10px 12px 12px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+.areapick .note{margin:8px 0 4px}
+.chiprow{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chiprow .chip{font-size:13px;padding:0 12px}
+.chiprow .chip small{color:var(--muted);font-weight:400}
+.chiprow .preset{border-style:dashed}
+.chiprow .tip{border-color:var(--gold);background:#fff3cf}
+.chiprow .on{background:var(--red);border-color:var(--red);color:#fff}
+.chiprow .on small{color:#fff}
+.atabs{display:flex;gap:4px;margin:8px 0;overflow-x:auto;border-bottom:1px solid var(--line)}
+.atabs button{flex:none;min-height:40px;padding:0 14px;border:0;border-bottom:3px solid transparent;background:none;color:var(--muted);font-size:14px;font-weight:700}
+.atabs .on{border-color:var(--red);color:var(--red)}
+.areapick summary{padding:8px 0;font-size:13px;color:var(--red);cursor:pointer}
+.anew{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:6px;align-items:center}
+.anew input{width:100%;margin:0;min-width:0}
+.anew .btn{margin:0}
+.agroup,.amanage details{margin-bottom:8px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.agroup summary,.amanage summary{padding:11px 0;cursor:pointer}
+.agroup summary small,.amanage summary small,.amanage h3 small{margin-left:8px;color:var(--muted);font-weight:400}
+.amanage details{padding-bottom:4px}
+
+/* ---------- スタンプ帳 ---------- */
+.stampbook{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 8px;padding:16px 10px;border:1px solid #d9a85a;border-radius:14px;background:var(--surface)}
+.stampbook div{text-align:center;min-width:0}
+.stampbook i{display:block;width:84px;max-width:100%;aspect-ratio:1;margin:0 auto 4px;border:2px dashed var(--line);border-radius:50%;overflow:hidden}
+.stampbook .got i{border-color:transparent;overflow:visible}
+.stampbook img{display:block;width:100%;height:100%;object-fit:contain;filter:grayscale(1);opacity:.16}
+.stampbook .got img{filter:none;opacity:1;transform:rotate(-6deg)}
+.stampbook .got:nth-child(even) img{transform:rotate(5deg)}
+.stampbook b{display:block;font-size:12px;line-height:1.4}
+.stampbook small{font-size:12px;color:var(--muted)}
+.stampbook .got small{color:var(--vermillion);font-weight:700}
+.stampget{text-align:center}
+.stampget h3{display:block;margin:4px 0 0;font-size:20px}
+.stampget h3::before{content:none}
+.press{position:relative;width:220px;height:220px;margin:8px auto}
+.press .ink{width:100%;height:100%;object-fit:contain;animation:ink .3s .5s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes ink{from{transform:scale(.86) rotate(-6deg);opacity:0}to{transform:rotate(-6deg)}}
+.fx{position:absolute;inset:0;z-index:2;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.press .fx{inset:-20%;width:140%;height:140%}
+.yard,.evolved{position:relative}
+.yard .steam{position:absolute;z-index:1;right:10px;bottom:10px;width:64px;pointer-events:none}
+.yard .steam img:not(.fx){display:block;width:100%}
+.yard .steam .fx{inset:-46px 0 auto;height:64px}
+@media (prefers-reduced-motion:reduce){.press .ink{animation:none;transform:rotate(-6deg)}}
+
+/* ---------- にぎやかしの挿絵 ---------- */
+.nophoto{background:radial-gradient(circle at 50% 45%,#fff8e6,#f0e2c8);overflow:hidden}
+.nophoto img,.card .nophoto img,.entry .nophoto img,.archrow .nophoto img,.cal .nophoto img{width:78%;height:78%;border-radius:0;background:none;object-fit:contain}
+.cal .nophoto{height:100%;border-radius:0}
+.cal button em{display:flex;align-items:center;gap:1px;left:2px;padding:0 3px 0 2px;border-radius:99px;background:#fffdf8e0;text-shadow:none}
+.cal button em img{width:13px;height:13px;object-fit:contain}
+.searching{position:absolute;left:0;right:0;bottom:9%;display:flex;flex-direction:column;align-items:center;gap:6px;color:#ffe3a0;font-size:15px}
+.searching div{position:relative;width:92px}
+.searching div>img:not(.fx){display:block;width:100%}
+.searching .fx{inset:-64px 0 auto;height:92px}
+.wish.slim{position:relative;padding-right:40px}
+.shiori{position:absolute;top:-7px;right:10px;width:22px;height:46px;object-fit:contain;filter:drop-shadow(0 2px 2px #2b100f33)}
