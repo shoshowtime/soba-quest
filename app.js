@@ -1281,10 +1281,10 @@ const images = new Map();
 const cachedImage = src => { if (!images.has(src)) { if (images.size > 12) images.clear(); images.set(src, loadImage(src).catch(e => { images.delete(src); throw e; })); } return images.get(src); };
 // 今のレベルのギャルの丸いアイコン
 const galIcon = mood => { const stage = progress(visits).stage; return cachedImage(galFile(stage, `${mood}.png`)).catch(() => cachedImage(galFile(stage, 'ask.png'))).catch(() => null); };
-async function storyCanvas(photo, crop = newCrop()) {
+async function storyCanvas(photo, crop = newCrop(), shop = '') {
   const c = document.createElement('canvas'); c.width = STORY_W; c.height = STORY_H;
   const g = c.getContext('2d'), img = await cachedImage(photo);
-  const x = 44, y = 44, w = STORY_W - x*2, h = STORY_H - y - 210;
+  const x = 44, y = 44, w = STORY_W - x*2, h = STORY_H - y - 290;
   g.fillStyle = '#710f0d'; g.fillRect(0, 0, STORY_W, STORY_H);
   g.save(); g.beginPath(); g.roundRect(x, y, w, h, 28); g.clip();
   drawPhoto(g, img, x, y, w, h, crop);
@@ -1294,10 +1294,11 @@ async function storyCanvas(photo, crop = newCrop()) {
   const logo = $('.logo');
   if (logo?.complete && logo.naturalWidth) {
     const lh = 140, lw = lh * logo.naturalWidth / logo.naturalHeight;
-    g.drawImage(logo, (STORY_W - lw)/2, y + h + 18, lw, lh);
+    g.drawImage(logo, (STORY_W - lw)/2, y + h + 112, lw, lh);
   }
   const face = await galIcon('normal');
-  if (face) g.drawImage(face, 48, y + h + 8, 176, 176);
+  if (face) g.drawImage(face, 48, y + h + 96, 170, 170);
+  g.fillStyle = '#ffe3a0'; g.font = 'bold 56px sans-serif'; g.textAlign = 'center'; g.fillText(shop, STORY_W/2, y + h + 78, w - 20); g.textAlign = 'left';
   return c;
 }
 
@@ -1314,7 +1315,14 @@ async function reviewCanvas(v, photo, withComment = true, crop = newCrop()) {
   const panel = 170 + (lineCount ? lineCount * 58 + 14 : 0) + 24 + talk + 130;
   const photoH = STORY_H - panel;
   g.fillStyle = '#710f0d'; g.fillRect(0, 0, STORY_W, STORY_H);
-  drawPhoto(g, img, 0, 0, STORY_W, photoH, crop);
+  if (withComment) drawPhoto(g, img, 0, 0, STORY_W, photoH, crop);
+  else {
+    g.save(); g.beginPath(); g.roundRect(32, 32, STORY_W - 64, photoH - 32, 28); g.clip();
+    drawPhoto(g, img, 32, 32, STORY_W - 64, photoH - 32, crop);
+    g.restore();
+    g.strokeStyle = '#f7be3c'; g.lineWidth = 6; g.beginPath(); g.roundRect(32, 32, STORY_W - 64, photoH - 32, 28); g.stroke();
+    g.lineWidth = 3; g.strokeRect(16, 16, STORY_W - 32, STORY_H - 32);
+  }
   g.fillStyle = '#fff'; g.font = 'bold 60px sans-serif'; g.fillText(v.label, 60, photoH + 84, v.scores ? 720 : 960);
   if (v.scores) { g.fillStyle = '#f7be3c'; g.font = 'bold 84px sans-serif'; g.textAlign = 'right'; g.fillText(`★${average(v).toFixed(1)}`, 1020, photoH + 92); g.textAlign = 'left'; }
   g.fillStyle = '#ffe3a0'; g.font = '40px sans-serif'; g.fillText([jpDate(v.date), v.menu].filter(Boolean).join('・'), 60, photoH + 138, 960);
@@ -1352,8 +1360,8 @@ async function reviewCanvas(v, photo, withComment = true, crop = newCrop()) {
   // コメントなし版は、評価の部分を金の枠で囲む
   if (!withComment) {
     g.strokeStyle = '#f7be3c';
-    g.lineWidth = 6; g.beginPath(); g.roundRect(20, photoH + 14, STORY_W - 40, panel - 34, 30); g.stroke();
-    g.lineWidth = 2; g.beginPath(); g.roundRect(32, photoH + 26, STORY_W - 64, panel - 58, 20); g.stroke();
+    g.lineWidth = 6; g.beginPath(); g.roundRect(32, photoH + 14, STORY_W - 64, panel - 46, 28); g.stroke();
+    g.lineWidth = 2; g.beginPath(); g.roundRect(42, photoH + 24, STORY_W - 84, panel - 66, 20); g.stroke();
   }
   return c;
 }
@@ -1462,7 +1470,7 @@ async function detail(v) {
     const open = (render, name, text) => { const photo = photos[chosen]; cropShare(c => render(photo, c), name, text).photo = photo; };
     $('#sharecard').onclick = () => open((p, c) => reviewCanvas(v, p, true, c), 'soba-review.jpg', caption(v));
     $('#shareplain').onclick = () => open((p, c) => reviewCanvas(v, p, false, c), 'soba-review.jpg', caption(v, false));
-    $('#sharephoto').onclick = () => open(storyCanvas, 'soba-story.jpg', caption(v, false));
+    $('#sharephoto').onclick = () => open((p, c) => storyCanvas(p, c, v.label), 'soba-story.jpg', caption(v, false));
   }
   $('#xdetail').onclick = () => d.close();
   if ($('#reorder')) $('#reorder').onclick = () => visitForm(v);
