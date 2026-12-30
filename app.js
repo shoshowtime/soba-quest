@@ -608,7 +608,13 @@ function formatAddress(a = {}) {
     [a.block_number, a.house_number].filter(Boolean).join('-')];
   return parts.filter((p, i) => p && !parts.some((q, j) => q && (j > i ? q.startsWith(p) : j < i && q === p))).join('');
 }
-const areaOf = (a = {}) => a.suburb || a.quarter || a.city_district || a.city || a.town || a.village || '';
+// エリアは「神田」くらいの大きさにそろえる(町名や丁目までは出さない)
+const shortArea = s => s.replace(/[一二三四五六七八九十0-9]+丁目$/, '')
+  .replace(/^(神田|日本橋).+$/, '$1').replace(/^(東|西|南|元)?麻布.*$/, '麻布').replace(/^芝(公園|大門)$/, '芝');
+// 郡部は町村の名前にする(小さい字の名前より分かりやすい)
+const areaOf = (a = {}) => a.country_code === 'jp'
+  ? shortArea(a.town || a.village || a.quarter || a.suburb || a.city_district || a.city || '')
+  : a.suburb || a.quarter || a.city_district || a.city || a.town || a.village || '';
 const nominatim = async (path, params) => {
   const res = await fetch(`https://nominatim.openstreetmap.org/${path}?` + new URLSearchParams({format:'jsonv2', addressdetails:'1', 'accept-language':'ja', ...params}), {signal: AbortSignal.timeout(20000)});
   if (!res.ok) throw new Error(res.status);
@@ -628,7 +634,14 @@ async function areaAt(loc) {
 const areaTried = new Set();
 let areaFilling = false;
 async function fillAreas() {
-  if (areaFilling || !navigator.onLine) return;
+  if (areaFilling) return;
+  // 町名まで入っている記録は、大きいエリア名にそろえる
+  const long = visits.filter(v => /^(神田|日本橋).+町$/.test(v.area || ''));
+  if (long.length) {
+    await txAll(s => long.forEach(v => s('visits').put({...stored(v), area: shortArea(v.area)})));
+    return refresh();
+  }
+  if (!navigator.onLine) return;
   const rows = visits.filter(v => v.loc && !v.area && !areaTried.has(v.id)).slice(0, 20);
   if (!rows.length) return;
   areaFilling = true;
