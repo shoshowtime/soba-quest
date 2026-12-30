@@ -520,3 +520,11 @@ details.card,.taste{display:block;background:var(--surface);border:1px solid var
 .money div{display:flex;justify-content:space-between;gap:12px;padding:3px 0}
 .money .sum{border-top:1px solid var(--line);margin-top:4px;padding-top:7px}
 .money .sum b{color:var(--red);font-size:18px}
+
+/* メニューの写真 */
+.menuadd{display:block!important;width:100%;margin-top:8px;font-size:13px}
+.menupics{margin:10px 0}
+.menupics small{color:var(--muted)}
+.menupics>div{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.menupics img{width:96px;height:96px;object-fit:cover;border-radius:10px;cursor:zoom-in}
+.menupics img.big-menu{width:100%;height:auto;object-fit:contain;cursor:zoom-out}

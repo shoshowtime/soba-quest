@@ -25,6 +25,9 @@ const txAll = fn => new Promise((ok, ng) => {
   t.onerror = t.onabort = () => ng(t.error);
   try { fn(n => t.objectStore(n)); } catch (e) { t.abort(); ng(e); }
 });
+// 写真は「そば」の後ろに「メニュー」を並べて保存し、メニューの枚数を menuCount に持つ
+const MAX_MENU = 4;
+const splitPhotos = (v, list) => { const cut = list.length - Math.min(v?.menuCount || 0, list.length); return [list.slice(0, cut), list.slice(cut)]; };
 async function fullPhotos(v) {
   const p = await tx('photos','readonly', s => s.get(v.id));
   return p?.list || v.photos || (v.photo ? [v.photo] : []);
@@ -800,7 +803,7 @@ async function visitForm(v, wish, again, draft) {
   const base = again ? {shop:again.shop, branch:again.branch || '', area:again.area, address:again.address || '', type:again.type, date: today(), scores:null, special:again.special || '', side:null, price:'', memo:'', menu:'', photo:'', visibility: shareDefault() ? 'public' : 'private', loc:again.loc, stamp:false} : null;
   const cur = v || base || {shop: wish?.name || '', area:'', type: TYPES[0], date: today(), scores:{}, special:'', side:null, price:'', memo:'', menu:'', photo:'', visibility: shareDefault() ? 'public' : 'private', loc: null, stamp:false};
   const MAX_PHOTOS = 8;
-  let photos = v ? [...await fullPhotos(v)] : [], gps = null, busy = false, saving = false, picked = null, dirty = false, draftTimer, holdDraft = !v && !draft;
+  let [photos, menuPics] = v ? splitPhotos(v, await fullPhotos(v)) : [[], []], gps = null, busy = false, saving = false, picked = null, dirty = false, draftTimer, holdDraft = !v && !draft;
   const names = [...new Set(visits.map(x => x.shop))];
   const menus = [...new Set(visits.map(x => x.menu).filter(Boolean))];
   // 点数はタップで選ぶ(なぞって動かす方式は、画面を送る時に値が変わってしまう)
@@ -818,6 +821,8 @@ async function visitForm(v, wish, again, draft) {
     <p class="note" id="revisit" hidden></p>
     <div id="thumbs" class="thumbs"></div>
     <label class="photo"><span>写真を追加(${MAX_PHOTOS}枚まで)<small>経験値には写真が必要です</small></span><input type="file" id="file" accept="image/*" multiple hidden></label>
+    <div id="menuthumbs" class="thumbs"></div>
+    <label class="btn small menuadd">📋 メニューの写真を追加(任意・${MAX_MENU}枚まで)<input type="file" id="menufile" accept="image/*" multiple hidden></label>
     ${again ? '' : '<button type="button" class="btn stampbtn" id="locbtn">📍 ロケーション(お店を選ぶ)</button><div id="picker" class="picker" hidden></div>'}
     ${again ? '' : nameField}
     <label id="whichbox" hidden>どのお店？<select id="which"></select></label>
@@ -856,7 +861,7 @@ async function visitForm(v, wish, again, draft) {
   const writeDraft = () => {
     clearTimeout(draftTimer); draftTimer = null;
     if (v || saving || holdDraft || !form.isConnected || !dirty) return;
-    return tx('photos','readwrite', s => s.put({id:'draft', fields:fields(), photos, againId:again?.id || '', wishId:wish?.id || '', loc:picked ? {...gLoc(picked), name:picked.name} : null}))
+    return tx('photos','readwrite', s => s.put({id:'draft', fields:fields(), photos, menuPics, againId:again?.id || '', wishId:wish?.id || '', loc:picked ? {...gLoc(picked), name:picked.name} : null}))
       .then(() => true, () => { toast('下書きを保存できませんでした。スマホの空き容量を確認してね。'); return false; });
   };
   const touch = () => { dirty = true; clearTimeout(draftTimer); if (!v) draftTimer = setTimeout(writeDraft, 400); };
@@ -929,7 +934,7 @@ async function visitForm(v, wish, again, draft) {
   form.elements.branch.onchange = () => form.elements.shop.onchange();
   if (wish && !v) form.elements.shop.onchange();
   label();
-  form.oninput = e => { update(); if (e.target.id !== 'file') touch(); }; update();
+  form.oninput = e => { update(); if (e.target.type !== 'file') touch(); }; update();
   rateBox();
   // 「また来た！」は、お店にいれば自動で現地スタンプの対象にする
   if (again) getPos().then(p => { if (p.acc <= STAMP_ACCURACY) gps = p; }).catch(() => {});
@@ -953,6 +958,25 @@ async function visitForm(v, wish, again, draft) {
     el.querySelectorAll('[data-move]').forEach(x => x.onclick = () => { const [p] = photos.splice(+x.dataset.move, 1); photos.splice(+x.dataset.to, 0, p); thumbs(); touch(); });
   };
   thumbs();
+  const menuThumbs = () => {
+    const el = $('#menuthumbs');
+    el.innerHTML = menuPics.map((p,i) => `<div><img src="${esc(p)}" alt="メニュー${i+1}"><button type="button" data-m="${i}" aria-label="メニューの写真を外す">×</button></div>`).join('');
+    el.querySelectorAll('[data-m]').forEach(x => x.onclick = () => { menuPics.splice(+x.dataset.m, 1); menuThumbs(); touch(); });
+  };
+  menuThumbs();
+  $('#menufile').onchange = async e => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    if (!files.length) return;
+    if (menuPics.length + files.length > MAX_MENU) toast(`メニューの写真は${MAX_MENU}枚までです。`);
+    busy = true;
+    let failed = 0;
+    for (const file of files.slice(0, MAX_MENU - menuPics.length)) {
+      try { menuPics.push(await shrink(file)); menuThumbs(); touch(); } catch { failed++; }
+    }
+    if (failed) toast(`${failed}枚の写真は読み込めませんでした。`);
+    busy = false;
+  };
   $('#file').onchange = async e => {
     const files = [...e.target.files];
     e.target.value = '';
@@ -997,7 +1021,7 @@ async function visitForm(v, wish, again, draft) {
       if (!e) continue;
       if (e.type === 'checkbox') e.checked = val; else e.value = val;
     }
-    photos = [...draft.photos]; picked = draft.loc; dirty = true; typed = true; rateTouched = true; dateTouched = true;
+    photos = [...draft.photos]; menuPics = [...(draft.menuPics || [])]; menuThumbs(); picked = draft.loc; dirty = true; typed = true; rateTouched = true; dateTouched = true;
     thumbs(); update(); label(); rateBox(); $('#sidebox').hidden = !$('#hasside').checked;
     form.querySelectorAll('details').forEach(x => { if (x.querySelector('input[type=checkbox]:checked') || [...x.querySelectorAll('input:not([type=checkbox]):not([type=hidden])')].some(e => e.value)) x.open = true; });
   };
@@ -1035,7 +1059,7 @@ async function visitForm(v, wish, again, draft) {
     let thumbUrl = '';
     try { thumbUrl = photos[0] ? await thumbnail(photos[0]) : ''; } catch { return fail(); }
     const rec = {
-      id: v?.id || uid(), created: v?.created || Date.now(), updated: Date.now(), shop, photo: thumbUrl, photoCount: photos.length,
+      id: v?.id || uid(), created: v?.created || Date.now(), updated: Date.now(), shop, photo: thumbUrl, photoCount: photos.length + menuPics.length, menuCount: menuPics.length,
       address: f.get('address').trim(), branch: f.get('branch').trim(), menu: f.get('menu').trim(),
       region: 'jp', area: f.get('area').trim(), type: f.get('type'), date: f.get('date'),
       scores: $('#rate').checked ? Object.fromEntries(AXES.map(([k]) => [k, +f.get(k)])) : null,
@@ -1078,7 +1102,7 @@ async function visitForm(v, wish, again, draft) {
     const done = !v && (wish ? wished : wishes.find(w => norm(w.name) === norm(shop) && (!w.loc || !rec.loc || meters(w.loc, rec.loc) <= STAMP_METERS)));
     try {
       await txAll(store => {
-        store('visits').put(rec); store('photos').put({id:rec.id, list:photos});
+        store('visits').put(rec); store('photos').put({id:rec.id, list:[...photos, ...menuPics]});
         if (done) store('wishes').delete(done.id);
         if (!v && !holdDraft) store('photos').delete('draft');
       });
@@ -1124,7 +1148,8 @@ async function shopPage(key) {
   const d = $('#dlg'), r = shopList().find(x => x.key === key);
   if (!r) return d.close();
   const list = visitsOf(key);
-  const pics = new Map(await Promise.all(list.map(async v => [v.id, await fullPhotos(v)])));
+  const both = new Map(await Promise.all(list.map(async v => [v.id, splitPhotos(v, await fullPhotos(v))])));
+  const pics = new Map([...both].map(([id, [soba]]) => [id, soba]));
   const last = list.at(-1), rated = list.filter(v => v.scores);
   const menus = new Map();
   list.filter(v => v.menu).forEach(v => { const m = menus.get(v.menu) || {n:0, sum:0, rated:0}; m.n++; if (v.scores) { m.sum += average(v); m.rated++; } menus.set(v.menu, m); });
@@ -1143,6 +1168,7 @@ async function shopPage(key) {
     ${menus.size ? `<h3>メニュー別</h3>${[...menus].map(([n,m]) => `<div class="row"><span>${esc(n)}</span><span>${m.n}回${m.rated ? `・★${(m.sum/m.rated).toFixed(1)}` : ''}</span></div>`).join('')}` : ''}
     ${list.map((v,i) => `<div class="visit"><div class="visit-head"><b>${i+1}回目</b><span>${jpDate(v.date)}</span><strong>${stars(v)}</strong></div>
       ${pics.get(v.id).length ? `<div class="thumbs">${pics.get(v.id).map(p => `<img src="${esc(p)}" alt="">`).join('')}</div>` : ''}
+      ${menuStrip(both.get(v.id)[1])}
       ${v.menu || total(v) || v.wait ? `<p class="note">${[v.menu && esc(v.menu), total(v) && `¥${total(v).toLocaleString('ja-JP')}`, v.wait && `⏳ ${esc(v.wait)}`].filter(Boolean).join('・')}</p>` : ''}${v.memo ? `<p class="memo">${esc(v.memo)}</p>` : ''}
       <button class="btn small" data-id="${esc(v.id)}">${v.scores ? 'くわしく見る' : '見る・レビューを書く'}</button></div>`).join('')}</div>`;
   if (!d.open) d.showModal();
@@ -1309,8 +1335,12 @@ const moneyRows = v => [[v.menu || 'そば', v.price], ...(v.extras || []).map(x
 const total = v => moneyRows(v).reduce((a, [, price]) => a + (yenOf(price) || 0), 0);
 const moneyBox = v => moneyRows(v).length ? `<div class="money">${moneyRows(v).map(([n, price]) => `<div><span>${esc(n)}</span><span>${esc(yenText(price))}</span></div>`).join('')}${total(v) ? `<div class="sum"><span>合計</span><b>¥${total(v).toLocaleString('ja-JP')}</b></div>` : ''}</div>` : '';
 
+// メニューの写真は小さく並べ、タップで大きくする
+const menuStrip = list => list.length ? `<div class="menupics"><small>📋 メニュー(タップで拡大)</small><div>${list.map((p,i) => `<img src="${esc(p)}" alt="メニュー${i+1}">`).join('')}</div></div>` : '';
+document.addEventListener('click', e => { if (e.target.matches?.('.menupics img')) e.target.classList.toggle('big-menu'); });
+
 async function detail(v) {
-  const d = $('#dlg'), photos = await fullPhotos(v);
+  const d = $('#dlg'), [photos, menuPics] = splitPhotos(v, await fullPhotos(v));
   d.innerHTML = `<div>${xClose('xdetail')}${photos.length ? `<div class="gallery">${photos.map(p => `<img class="big" src="${esc(p)}" alt="">`).join('')}</div>` : ''}
     ${photos.length > 1 ? '<button class="btn small" id="reorder">⇄ 写真の順番を入れ換える</button>' : ''}
     <div class="review-head"><div><h2>${esc(v.label)}</h2><p class="note">${jpDate(v.date)} · ${nth(v)}回目</p>${addressLink(v.shop, v.address, v.loc)}</div>
@@ -1318,6 +1348,7 @@ async function detail(v) {
     <div class="tags">${[v.type, v.menu, v.area, v.wait && `⏳ ${v.wait}`, v.stamp && '現地スタンプ', v.mata && '🔁 また食べたい'].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')}</div>
     <button class="btn small likebtn ${v.liked ? 'on' : ''}" id="like" aria-pressed="${!!v.liked}">${v.liked ? '♥ お気に入り' : '♡ お気に入りにする'}</button>
     ${moneyBox(v)}
+    ${menuStrip(menuPics)}
     ${v.mae?.length || v.maeNote ? `<div class="tags">🍶 ${[...(v.mae || []), v.maeNote].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
     ${v.tips?.length ? `<div class="tags">📝 ${v.tips.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
     ${v.memo ? `<p class="memo">${esc(v.memo)}</p>` : ''}
