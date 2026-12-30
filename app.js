@@ -241,7 +241,7 @@ function scoreList() {
   const d = $('#dlg'), list = shopList().sort((a,b) => (parseFloat(b.score) || 0) - (parseFloat(a.score) || 0) || b.n - a.n);
   const dist = r => myPos && r.loc ? meters(myPos, r.loc) : null;
   d.innerHTML = `<div>${xClose('close')}<h2>行ったお店(点数が高い順)</h2>
-    ${list.map((r,i) => { const m = dist(r); return `<button class="place scored" data-i="${i}"><em>${r.score}</em><span><b>${esc(r.shop)}</b><small>${r.n}回${m != null ? `・現在地から${m < 1000 ? Math.round(m) + 'm' : (m/1000).toFixed(1) + 'km'}` : ''}${r.loc ? '' : '・場所の登録なし'}</small></span></button>`; }).join('') || '<p class="empty">まだ記録がありません。</p>'}</div>`;
+    ${list.map((r,i) => { const m = dist(r); return `<button class="place scored${i < 3 ? ' top' + (i+1) : ''}" data-i="${i}"><i aria-label="${i+1}位">${i+1}</i><em>${r.score}</em><span><b>${esc(r.shop)}</b><small>${r.n}回${m != null ? `・現在地から${m < 1000 ? Math.round(m) + 'm' : (m/1000).toFixed(1) + 'km'}` : ''}${r.loc ? '' : '・場所の登録なし'}</small></span></button>`; }).join('') || '<p class="empty">まだ記録がありません。</p>'}</div>`;
   d.showModal(); d.scrollTop = 0; d.oncancel = null;
   $('#close').onclick = () => d.close();
   d.querySelectorAll('.scored').forEach(b => b.onclick = () => {
