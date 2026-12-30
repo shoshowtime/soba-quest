@@ -1255,6 +1255,8 @@ function drawPhoto(g, img, height) {
   g.imageSmoothingQuality = 'high';
   g.drawImage(img, (img.width-w)/2, (img.height-h)/2, w, h, 0, 0, STORY_W, height);
 }
+// 今のレベルのギャルの丸いアイコン
+const galIcon = mood => { const stage = progress(visits).stage; return loadImage(galFile(stage, `${mood}.png`)).catch(() => loadImage(galFile(stage, 'ask.png'))).catch(() => null); };
 async function storyPhoto(photo) {
   const c = document.createElement('canvas'); c.width = STORY_W; c.height = STORY_H;
   const g = c.getContext('2d'), img = await loadImage(photo);
@@ -1272,20 +1274,21 @@ async function storyPhoto(photo) {
     const lh = 140, lw = lh * logo.naturalWidth / logo.naturalHeight;
     g.drawImage(logo, (STORY_W - lw)/2, y + h + 18, lw, lh);
   }
+  const face = await galIcon('normal');
+  if (face) g.drawImage(face, 48, y + h + 8, 176, 176);
   return toFile(c.toDataURL('image/jpeg', 0.92), 'soba-story.jpg');
 }
 
 async function reviewCard(v, photo, withComment = true) {
   const c = document.createElement('canvas'); c.width = STORY_W; c.height = STORY_H;
   const g = c.getContext('2d'), img = await loadImage(photo);
-  const stage = progress(visits).stage;
-  const face = await loadImage(galFile(stage, `${galMood(v)}.png`)).catch(() => loadImage(galFile(stage, 'ask.png'))).catch(() => null);
+  const face = await galIcon(galMood(v));
   const rows = v.scores ? AXES.map(([key,n]) => [axisName(v,key,n), v.scores[key]]) : [];
   if (v.scores && v.side != null) rows.push(['天ぷら・一品', v.side]);
   const memo = withComment ? (v.memo || '').trim() : '', lineCount = Math.ceil(rows.length/2);
   // 吹き出しはレビューの長さに合わせ、残りの高さは全部写真に使う
   g.font = '40px sans-serif';
-  const talk = !withComment ? 0 : memo ? Math.min(380, Math.max(230, wrapText(g, memo, 710).length * 52 + 50)) : 230;
+  const talk = !withComment ? 60 : memo ? Math.min(380, Math.max(230, wrapText(g, memo, 710).length * 52 + 50)) : 230;
   const panel = 170 + (lineCount ? lineCount * 58 + 14 : 0) + 24 + talk + 130;
   const photoH = STORY_H - panel;
   g.fillStyle = '#710f0d'; g.fillRect(0, 0, STORY_W, STORY_H);
@@ -1320,7 +1323,8 @@ async function reviewCard(v, photo, withComment = true) {
     g.fillStyle = '#2b1a14';
     lines.forEach((t, i) => g.fillText(t, 300, first + i * step));
   }
-  if (userName()) { g.fillStyle = '#ffe3a0'; g.font = 'bold 36px sans-serif'; g.fillText(`by ${userName()}`, 60, STORY_H - 50, 660); }
+  if (userName()) { g.fillStyle = '#ffe3a0'; g.font = 'bold 36px sans-serif'; g.fillText(`by ${userName()}`, withComment ? 60 : 260, STORY_H - 50, 460); }
+  if (face && !withComment) g.drawImage(face, 40, STORY_H - 205, 190, 190);
   const logo = $('.logo');
   if (logo?.complete && logo.naturalWidth) g.drawImage(logo, 750, STORY_H - 122, 290, 290*logo.naturalHeight/logo.naturalWidth);
   return toFile(c.toDataURL('image/jpeg', 0.92), 'soba-review.jpg');
