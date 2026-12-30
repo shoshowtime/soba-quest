@@ -1125,6 +1125,14 @@ function radarPanel(v) {
   return `<div class="radarbox">${radar(v)}<dl>${AXES.map(([k,n], i) => `<div class="${hi === lo ? '' : all[i] === hi ? 'hi' : all[i] === lo ? 'lo' : ''}"><dt>${esc(axisName(v,k,n))}</dt><dd>${all[i]}</dd></div>`).join('')}
     ${v.side != null ? `<div class="wide"><dt>天ぷら・一品</dt><dd>${esc(v.side)}</dd></div>` : ''}</dl></div>`;
 }
+// お店ページ用に、点数のある記録を項目ごとに平均する
+function shopScores(rated) {
+  const mean = a => Math.round(a.reduce((s,n) => s + n, 0) / a.length * 10) / 10;
+  const names = new Set(rated.map(v => v.special || '')), sides = rated.filter(v => v.side != null);
+  return {scores: Object.fromEntries(AXES.map(([k]) => [k, mean(rated.map(v => +v.scores[k]))])),
+    special: names.size === 1 ? [...names][0] : '', // 特別枠の名前が記録ごとに違う時は「特別枠」と出す
+    side: sides.length ? mean(sides.map(v => +v.side)) : null};
+}
 // 評価を保存した直後の結果画面。どの方法で閉じても next に進む
 function result(v, label, next) {
   const d = $('#dlg'), go = () => { d.oncancel = null; d.close(); next(); };
@@ -1171,6 +1179,7 @@ async function shopPage(key) {
   list.filter(v => v.menu).forEach(v => { const m = menus.get(v.menu) || {n:0, sum:0, rated:0}; m.n++; if (v.scores) { m.sum += average(v); m.rated++; } menus.set(v.menu, m); });
   d.innerHTML = `<div>${xClose('close')}<div class="review-head"><div><h2>${esc(r.shop)}</h2><p class="note">訪問 ${list.length}回</p></div><div class="bigscore">★${r.score}</div></div>
     ${addressLink(r.shop, r.address, r.loc)}
+    ${rated.length ? radarPanel(shopScores(rated)) : ''}
     ${r.loc ? '' : '<button class="btn small" id="toMap">📍 地図に載せる</button>'}
     <button class="btn primary again" id="again">📸 また来た！(写真で記録)</button>
     <button class="btn small" id="ginfo">🕒 営業時間・口コミ(Google)</button><div id="ginfobox"></div>

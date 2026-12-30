@@ -471,3 +471,4 @@ dialog .xbar+h2,dialog .xbar+.review-head{padding-right:46px}
 .radarbox dd{flex:none;margin:0;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .radarbox .hi dd{color:#9bdc6a}
 .radarbox .lo dd{color:#ffb03a}
+.review-head~.radarbox{margin:12px 0}
