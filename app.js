@@ -1288,7 +1288,7 @@ async function reviewCard(v, photo, withComment = true) {
   const memo = withComment ? (v.memo || '').trim() : '', lineCount = Math.ceil(rows.length/2);
   // 吹き出しはレビューの長さに合わせ、残りの高さは全部写真に使う
   g.font = '40px sans-serif';
-  const talk = !withComment ? 60 : memo ? Math.min(380, Math.max(230, wrapText(g, memo, 710).length * 52 + 50)) : 230;
+  const talk = !withComment ? 84 : memo ? Math.min(380, Math.max(230, wrapText(g, memo, 710).length * 52 + 50)) : 230;
   const panel = 170 + (lineCount ? lineCount * 58 + 14 : 0) + 24 + talk + 130;
   const photoH = STORY_H - panel;
   g.fillStyle = '#710f0d'; g.fillRect(0, 0, STORY_W, STORY_H);
@@ -1323,10 +1323,16 @@ async function reviewCard(v, photo, withComment = true) {
     g.fillStyle = '#2b1a14';
     lines.forEach((t, i) => g.fillText(t, 300, first + i * step));
   }
-  if (userName()) { g.fillStyle = '#ffe3a0'; g.font = 'bold 36px sans-serif'; g.fillText(`by ${userName()}`, withComment ? 60 : 260, STORY_H - 50, 460); }
-  if (face && !withComment) g.drawImage(face, 40, STORY_H - 205, 190, 190);
+  if (userName()) { g.fillStyle = '#ffe3a0'; g.font = 'bold 36px sans-serif'; g.fillText(`by ${userName()}`, withComment ? 60 : 250, STORY_H - 62, 440); }
+  if (face && !withComment) g.drawImage(face, 50, STORY_H - 216, 176, 176);
   const logo = $('.logo');
-  if (logo?.complete && logo.naturalWidth) g.drawImage(logo, 750, STORY_H - 122, 290, 290*logo.naturalHeight/logo.naturalWidth);
+  if (logo?.complete && logo.naturalWidth) g.drawImage(logo, withComment ? 750 : 730, STORY_H - (withComment ? 122 : 150), 290, 290*logo.naturalHeight/logo.naturalWidth);
+  // コメントなし版は、評価の部分を金の枠で囲む
+  if (!withComment) {
+    g.strokeStyle = '#f7be3c';
+    g.lineWidth = 6; g.beginPath(); g.roundRect(20, photoH + 14, STORY_W - 40, panel - 34, 30); g.stroke();
+    g.lineWidth = 2; g.beginPath(); g.roundRect(32, photoH + 26, STORY_W - 64, panel - 58, 20); g.stroke();
+  }
   return toFile(c.toDataURL('image/jpeg', 0.92), 'soba-review.jpg');
 }
 
