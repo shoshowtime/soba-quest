@@ -543,3 +543,7 @@ details.card,.taste{display:block;background:var(--surface);border:1px solid var
 .cropper .btn.primary{color:#fffaf0;flex:2}
 .cropper .btn{padding-left:8px;padding-right:8px;white-space:nowrap}
 .thumbs button.rot{left:4px;right:auto;font-size:17px;line-height:1}
+
+/* まとめの順位は1行。長い店名は…で省略 */
+.wrapped .row .name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wrapped .row .num{flex:none;white-space:nowrap}
