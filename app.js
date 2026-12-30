@@ -1281,11 +1281,23 @@ const images = new Map();
 const cachedImage = src => { if (!images.has(src)) { if (images.size > 12) images.clear(); images.set(src, loadImage(src).catch(e => { images.delete(src); throw e; })); } return images.get(src); };
 // 今のレベルのギャルの丸いアイコン
 const galIcon = mood => { const stage = progress(visits).stage; return cachedImage(galFile(stage, `${mood}.png`)).catch(() => cachedImage(galFile(stage, 'ask.png'))).catch(() => null); };
+// 背景の青海波。下の段から順に重ねて、波の形にする
+function seigaiha(g) {
+  const r = 80;
+  g.save(); g.lineWidth = 4;
+  for (let row = 0, y = 0; y < STORY_H + r; y += r/2, row++) for (let x = (row % 2)*r; x < STORY_W + r*2; x += r*2) {
+    g.fillStyle = '#710f0d'; g.beginPath(); g.arc(x, y, r, Math.PI, 0); g.fill();
+    g.strokeStyle = 'rgba(247,190,60,.28)';
+    for (let k = r - 6; k > 10; k -= 22) { g.beginPath(); g.arc(x, y, k, Math.PI, 0); g.stroke(); }
+  }
+  g.restore();
+}
 async function storyCanvas(photo, crop = newCrop(), shop = '') {
   const c = document.createElement('canvas'); c.width = STORY_W; c.height = STORY_H;
   const g = c.getContext('2d'), img = await cachedImage(photo);
   const x = 44, y = 44, w = STORY_W - x*2, h = STORY_H - y - 290;
   g.fillStyle = '#710f0d'; g.fillRect(0, 0, STORY_W, STORY_H);
+  seigaiha(g);
   g.save(); g.beginPath(); g.roundRect(x, y, w, h, 28); g.clip();
   drawPhoto(g, img, x, y, w, h, crop);
   g.restore();
@@ -1315,6 +1327,8 @@ async function reviewCanvas(v, photo, withComment = true, crop = newCrop()) {
   g.fillStyle = '#710f0d'; g.fillRect(0, 0, STORY_W, STORY_H);
   if (withComment) drawPhoto(g, img, 0, 0, STORY_W, photoH, crop);
   else {
+    seigaiha(g);
+    g.fillStyle = '#710f0d'; g.beginPath(); g.roundRect(32, photoH + 14, STORY_W - 64, panel - 46, 28); g.fill();
     g.save(); g.beginPath(); g.roundRect(32, 32, STORY_W - 64, photoH - 32, 28); g.clip();
     drawPhoto(g, img, 32, 32, STORY_W - 64, photoH - 32, crop);
     g.restore();
