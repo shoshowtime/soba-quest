@@ -804,42 +804,44 @@ async function visitForm(v, wish, again, draft) {
   // 点数はタップで選ぶ(なぞって動かす方式は、画面を送る時に値が変わってしまう)
   const slider = (k, n, val) => `<div class="rating" data-k="${k}" role="group" aria-label="${n}の点数"><div class="rhead"><span>${n}</span><button type="button" data-step="-1" aria-label="1点下げる">−</button><output>${val}</output><button type="button" data-step="1" aria-label="1点上げる">＋</button></div>
     <div class="cells">${Array.from({length:11}, (_, i) => `<button type="button" data-n="${i}" aria-label="${i}点">${i}</button>`).join('')}</div><input type="hidden" name="${k}" value="${val}"></div>`;
-  // 「また来た！」では、写真・日付・保存を先に出して、お店の情報はたたんでおく
-  const shopFields = `<label>店名<input name="shop" required list="shops" value="${esc(cur.shop)}"><datalist id="shops">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
-    <label>支店名(チェーン店のとき)<input name="branch" value="${esc(cur.branch || '')}" placeholder="例: 神田店"></label>
-    <label id="whichbox" hidden>どのお店？<select id="which"></select></label>
+  // 先に写真・店名・種類と点数。細かい項目はたたんでおく
+  const nameField = `<label>店名<input name="shop" required list="shops" value="${esc(cur.shop)}"><datalist id="shops">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>`;
+  const placeFields = `<label>支店名(チェーン店のとき)<input name="branch" value="${esc(cur.branch || '')}" placeholder="例: 神田店"></label>
     <label>住所<input name="address" value="${esc(cur.address || '')}" placeholder="ロケーションで自動入力"></label>
-    <label>エリア<input name="area" value="${esc(cur.area)}" placeholder="例: 神田"></label>
-    <label>そばの種類<select name="type">${TYPES.map(t => `<option ${t===cur.type?'selected':''}>${t}</option>`).join('')}</select></label>`;
-  d.innerHTML = `<form>${xClose('cancel')}<h2>${v ? '記録を編集' : again ? `また来た！ ${visitsOf(shopKey(again)).length + 1}回目` : 'そばを記録'}</h2>
+    <label>エリア<input name="area" value="${esc(cur.area)}" placeholder="例: 神田"></label>`;
+  const fold = (title, body, open = false, id = '') => `<details class="more" ${id ? `id="${id}"` : ''} ${open ? 'open' : ''}><summary>${title}</summary>${body}</details>`;
+  d.innerHTML = `<form class="record">${xClose('cancel')}<h2>${v ? '記録を編集' : again ? `また来た！ ${visitsOf(shopKey(again)).length + 1}回目` : 'そばを記録'}</h2>
     ${again ? `<p class="note"><b>${esc(again.label)}</b></p>` : ''}
     <div id="draftbar" class="chips" hidden></div><div id="nearby" class="chips" hidden></div>
     <p class="note" id="revisit" hidden></p>
     <div id="thumbs" class="thumbs"></div>
     <label class="photo"><span>写真を追加(${MAX_PHOTOS}枚まで)<small>経験値には写真が必要です</small></span><input type="file" id="file" accept="image/*" multiple hidden></label>
     ${again ? '' : '<button type="button" class="btn stampbtn" id="locbtn">📍 ロケーション(お店を選ぶ)</button><div id="picker" class="picker" hidden></div>'}
-    <label>日付<input name="date" type="date" required max="${today()}" value="${esc(cur.date)}"></label>
-    ${again ? `<details class="more"><summary>お店の情報を直す</summary>${shopFields}</details>` : shopFields}
+    ${again ? '' : nameField}
+    <label id="whichbox" hidden>どのお店？<select id="which"></select></label>
+    <div class="pair"><label>そばの種類<select name="type">${TYPES.map(t => `<option ${t===cur.type?'selected':''}>${t}</option>`).join('')}</select></label>
+    <label>日付<input name="date" type="date" required max="${today()}" value="${esc(cur.date)}"></label></div>
     <label>注文したメニュー<input name="menu" list="menus" value="${esc(cur.menu || '')}" placeholder="例: 鴨せいろ"><datalist id="menus">${menus.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
     ${v ? '' : '<button type="button" class="btn stampbtn" id="gps">お店にいる今、現地スタンプを押す</button>'}
+    ${again ? fold('🏠 お店の情報を直す', nameField + placeFields) : fold('🏠 支店・住所・エリア', placeFields, !!v)}
     <label class="check rate"><input type="checkbox" id="rate" name="rate" ${(v ? cur.scores : !again) ? 'checked' : ''}>点数とレビューも書く</label><div id="ratebox">
     ${Speech ? '<button type="button" class="btn stampbtn" id="voice" aria-pressed="false">🎤 話して評価する</button><p class="note" id="heard">例:「香り8点、つゆは7点。のどごしが最高だった」</p>' : '<p class="note">キーボードのマイクを使うと、レビューを声で書けます。</p>'}
     <p class="note">香り・味わいは、そばの評価です。</p>
     ${AXES.slice(0,-1).map(([k,n]) => slider(k, n, cur.scores?.[k] ?? 7)).join('')}
     <label>特別枠の名前(自由に入力)<input name="specialName" maxlength="12" list="ideas" value="${esc(cur.special)}" placeholder="例: オリジナリティ"><datalist id="ideas">${SPECIAL_IDEAS.map(n => `<option value="${n}">`).join('')}</datalist></label>
     ${slider('special','特別枠', cur.scores?.special ?? 7)}
-    <label class="check"><input type="checkbox" id="hasside" name="hasside" ${cur.side != null ? 'checked' : ''}>天ぷら・一品も評価する(平均には入りません)</label>
-    <div id="sidebox" ${cur.side != null ? '' : 'hidden'}>${slider('side','天ぷら・一品', cur.side ?? 7)}</div>
     <div class="total">総合 <b id="avg"></b> / 10</div>
+    <label>レビュー<textarea name="memo" rows="3" placeholder="ひとことでもOK。香り高くて最高だった、など">${esc(cur.memo)}</textarea></label>
+    <div class="toggles"><label><input type="checkbox" name="liked" ${cur.liked ? 'checked' : ''}><span>♥ お気に入り</span></label>
+    <label><input type="checkbox" name="mata" ${cur.mata ? 'checked' : ''}><span>🔁 また食べたい</span></label></div>
+    ${fold('➕ 天ぷら・値段・タグ', `<label class="check"><input type="checkbox" id="hasside" name="hasside" ${cur.side != null ? 'checked' : ''}>天ぷら・一品も評価する(平均には入りません)</label>
+    <div id="sidebox" ${cur.side != null ? '' : 'hidden'}>${slider('side','天ぷら・一品', cur.side ?? 7)}</div>
     <label>値段<input name="price" inputmode="decimal" value="${esc(cur.price)}" placeholder="例: 1200円"></label>
-    <label>レビュー<textarea name="memo" rows="4" placeholder="ひとことでもOK。香り高くて最高だった、など">${esc(cur.memo)}</textarea></label>
-    <label>タグ(空白で区切る)<input name="tags" value="${esc((cur.tags || []).join(' '))}" placeholder="例: ひとり飲み 出張"></label>
-    <label class="check"><input type="checkbox" name="liked" ${cur.liked ? 'checked' : ''}>♥ お気に入りにする</label>
-    <label class="check"><input type="checkbox" name="mata" ${cur.mata ? 'checked' : ''}>🔁 また食べたい</label></div>
+    <label>タグ(空白で区切る)<input name="tags" value="${esc((cur.tags || []).join(' '))}" placeholder="例: ひとり飲み 出張"></label>`, cur.side != null || !!cur.price || !!cur.tags?.length, 'extra')}</div>
     ${picks('mae', '🍶 そば前', SOBAMAE, cur.mae, `<label>ほかのそば前<input name="maeNote" maxlength="60" value="${esc(cur.maeNote || '')}" placeholder="例: 純米酒と穴子の煮こごり"></label>`, cur.maeNote)}
     ${picks('tip', '📝 お店のひとことメモ', TIPS, cur.tips)}
     <label>公開設定<select name="visibility"><option value="private" ${cur.visibility==='private'?'selected':''}>自分だけ</option><option value="public" ${cur.visibility==='public'?'selected':''}>フレンドに見せる</option></select></label>
-    <div class="actions"><button class="btn primary" id="save">保存</button></div></form>`;
+    <div class="actions savebar"><button class="btn primary" id="save">保存</button></div></form>`;
   if (!d.open) d.showModal();
   d.scrollTop = 0;
   const form = $('form', d);
@@ -909,7 +911,7 @@ async function visitForm(v, wish, again, draft) {
   if ($('#voice')) voiceInput($('#voice'), $('#heard'), said => {
     const {scores, memo} = parseSpeech(said, form.elements.specialName.value);
     for (const [k, n] of Object.entries(scores)) {
-      if (k === 'side') { $('#hasside').checked = true; $('#sidebox').hidden = false; }
+      if (k === 'side') { $('#hasside').checked = true; $('#sidebox').hidden = false; $('#extra').open = true; }
       form.elements[k].value = n;
     }
     if (memo) form.elements.memo.value = [form.elements.memo.value.trim(), memo].filter(Boolean).join('');
@@ -969,6 +971,7 @@ async function visitForm(v, wish, again, draft) {
     }
     photos = [...draft.photos]; picked = draft.loc; dirty = true; typed = true; rateTouched = true; dateTouched = true;
     thumbs(); update(); label(); rateBox(); $('#sidebox').hidden = !$('#hasside').checked;
+    form.querySelectorAll('details').forEach(x => { if (x.querySelector('input[type=checkbox]:checked') || [...x.querySelectorAll('input:not([type=checkbox]):not([type=hidden])')].some(e => e.value)) x.open = true; });
   };
   if (draft) applyDraft();
   else if (!v) {
