@@ -1,6 +1,6 @@
 // 電波がなくても起動できるように、アプリ本体を保存する(地図の画像は保存しない)
-const CACHE = 'soba-v31';
-const FILES = ['./','index.html','style.css','logic.js','gmaps.js','cloud.js','friends.js','intro.js','splash.mp4','loading.mp4','app.js','profile.js','manifest.webmanifest','icon-192.png','logo.png','soba-icon.png','locate.png',
+const CACHE = 'soba-v32';
+const FILES = ['./','index.html','style.css','logic.js','gmaps.js','cloud.js','friends.js','intro.js','splash.mp4','loading.mp4','app.js','profile.js','fx_slurp.png','fx_rankup.png','fx_burst.png','fx_tempura.png','manifest.webmanifest','icon-192.png','logo.png','soba-icon.png','locate.png',
   ...Array.from({length:10}, (_, i) => `lv${String(i+1).padStart(2,'0')}`).flatMap(n => [n + '_idle.png', n + '_happy.webp', n + '_face.png', n + '_ask.png', n + '_low.png', n + '_normal.png', n + '_high.png'])];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, {cache:'reload'})))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('soba-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

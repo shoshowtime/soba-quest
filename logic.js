@@ -168,8 +168,25 @@ function titles(visits) {
     ['推し店一途', '同じ店に180日以上', [...span.values()].some(([a,b]) => b - a >= 180 * 86400000)],
     ['映え麺クリエイター', '写真つきが5店', count(v => v.photo) >= 5],
     ['四季のそば人', '春夏秋冬すべてに記録', new Set(visits.map(v => seasonOf(v.date))).size === 4],
+    ['御三家めぐり', '藪・更科・砂場を全部', pilgrimage(visits).every(x => x.shops.length)],
     ['技のデパート', 'そば技を8種類', Object.values(techniques(visits)).filter(a => a.length).length >= 8],
   ].map(([name, how, ok]) => ({name, how, ok}));
+}
+
+// そば前と、お店のひとことメモの選択肢
+const SOBAMAE = ['日本酒','ビール','焼酎・そば湯割り','板わさ','焼き味噌','卵焼き','そばがき','鴨抜き','天ぬき'];
+const TIPS = ['現金のみ','行列あり','早めに売り切れ','予約できる','昼のみ','駅から近い'];
+// お店のメモは、メモのある一番新しい記録のもの
+const shopTips = list => [...list].sort((a,b) => a.date.localeCompare(b.date) || a.created - b.created).filter(v => v.tips).at(-1)?.tips || [];
+
+// 老舗の系譜。店名で見分ける
+const LINEAGES = [['藪', /藪|薮|やぶ/], ['更科', /更科|更級|さらしな/], ['砂場', /砂場|すなば/]];
+function pilgrimage(visits) {
+  return LINEAGES.map(([name, re]) => {
+    const shops = new Map();
+    for (const v of visits) if (re.test(v.shop)) shops.set(shopKey(v), v.label || v.shop);
+    return {name, shops: [...shops].map(([key, shop]) => ({key, shop}))};
+  });
 }
 
 if (typeof module !== 'undefined') module.exports = {assignPlaces, progress, ranking, inPeriod, meters, average};

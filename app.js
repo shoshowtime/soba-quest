@@ -836,6 +836,8 @@ async function visitForm(v, wish, again, draft) {
     <label>タグ(空白で区切る)<input name="tags" value="${esc((cur.tags || []).join(' '))}" placeholder="例: ひとり飲み 出張"></label>
     <label class="check"><input type="checkbox" name="liked" ${cur.liked ? 'checked' : ''}>♥ お気に入りにする</label>
     <label class="check"><input type="checkbox" name="mata" ${cur.mata ? 'checked' : ''}>🔁 また食べたい</label></div>
+    ${picks('mae', '🍶 そば前', SOBAMAE, cur.mae, `<label>ほかのそば前<input name="maeNote" maxlength="60" value="${esc(cur.maeNote || '')}" placeholder="例: 純米酒と穴子の煮こごり"></label>`, cur.maeNote)}
+    ${picks('tip', '📝 お店のひとことメモ', TIPS, cur.tips)}
     <label>公開設定<select name="visibility"><option value="private" ${cur.visibility==='private'?'selected':''}>自分だけ</option><option value="public" ${cur.visibility==='public'?'selected':''}>フレンドに見せる</option></select></label>
     <div class="actions"><button class="btn primary" id="save">保存</button></div></form>`;
   if (!d.open) d.showModal();
@@ -1011,7 +1013,11 @@ async function visitForm(v, wish, again, draft) {
       price: f.get('price'), memo: f.get('memo'), visibility: f.get('visibility'),
       liked: f.has('liked'), mata: f.has('mata'), tags: [...new Set(f.get('tags').split(/[\s、,#＃]+/).filter(Boolean))].slice(0, 10),
       loc: cur.loc, stamp: cur.stamp,
+      mae: SOBAMAE.filter((_,i) => f.has('mae' + i)), maeNote: f.get('maeNote').trim(),
     };
+    // メモを全部外した時は空にする。最初から無い記録は、前のメモを引きつぐ
+    const tips = TIPS.filter((_,i) => f.has('tip' + i));
+    if (tips.length || cur.tips?.length) rec.tips = tips;
     // 店の場所。同じ名前の別の支店の場所は引き継がない
     const same = visits.filter(x => x.id !== rec.id && x.loc && baseKey(x) === baseKey(rec));
     const near = ref => same.find(x => meters(x.loc, ref) <= STAMP_METERS)?.loc;
@@ -1092,6 +1098,7 @@ async function shopPage(key) {
   list.filter(v => v.menu).forEach(v => { const m = menus.get(v.menu) || {n:0, sum:0, rated:0}; m.n++; if (v.scores) { m.sum += average(v); m.rated++; } menus.set(v.menu, m); });
   d.innerHTML = `<div>${xClose('close')}<div class="review-head"><div><h2>${esc(r.shop)}</h2><p class="note">訪問 ${list.length}回</p></div><div class="bigscore">★${r.score}</div></div>
     ${addressLink(r.shop, r.address, r.loc)}
+    ${shopTips(list).length ? `<div class="tags tips">📝 ${shopTips(list).map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
     ${r.loc ? '' : '<button class="btn small" id="toMap">📍 地図に載せる</button>'}
     <button class="btn primary again" id="again">📸 また来た！(写真で記録)</button>
     <button class="btn small" id="ginfo">🕒 営業時間・口コミ(Google)</button><div id="ginfobox"></div>
@@ -1258,6 +1265,9 @@ async function share(files, text) {
   catch (e) { if (e.name !== 'AbortError') toast('シェアできませんでした。もう一度押してください。'); }
 }
 
+// 折りたたみの中のチェックボックス
+const picks = (key, title, list, chosen = [], extra = '', open = false) => `<details class="picks" ${chosen?.length || open ? 'open' : ''}><summary>${title}</summary><div>${list.map((n,i) => `<label><input type="checkbox" name="${key}${i}" ${chosen?.includes(n) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>${extra}</details>`;
+
 async function detail(v) {
   const d = $('#dlg'), photos = await fullPhotos(v);
   d.innerHTML = `<div>${xClose('xdetail')}${photos.length ? `<div class="gallery">${photos.map(p => `<img class="big" src="${esc(p)}" alt="">`).join('')}</div>` : ''}
@@ -1266,6 +1276,8 @@ async function detail(v) {
       <div class="bigscore">${v.scores ? stars(v) : ''}</div></div>
     <div class="tags">${[v.type, v.menu, v.area, v.price, v.stamp && '現地スタンプ', v.mata && '🔁 また食べたい'].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')}</div>
     <button class="btn small likebtn ${v.liked ? 'on' : ''}" id="like" aria-pressed="${!!v.liked}">${v.liked ? '♥ お気に入り' : '♡ お気に入りにする'}</button>
+    ${v.mae?.length || v.maeNote ? `<div class="tags">🍶 ${[...(v.mae || []), v.maeNote].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
+    ${v.tips?.length ? `<div class="tags">📝 ${v.tips.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
     ${v.memo ? `<p class="memo">${esc(v.memo)}</p>` : ''}
     ${v.tags?.length ? `<div class="tags">${v.tags.map(t => `<span>#${esc(t)}</span>`).join('')}</div>` : ''}
     ${!v.scores ? '<p class="note">この日は記録のみです。「編集」で点数とレビューを足せます。</p>' : AXES.map(([k,n]) => `<div class="meter"><span>${esc(axisName(v,k,n))}</span><i><u style="width:${v.scores[k]*10}%"></u></i><b>${esc(v.scores[k])}</b></div>`).join('')}
@@ -1313,8 +1325,9 @@ function feed(before, after, note, undo, intro) {
   // 技のカットインが終わってから、そばを食べる
   const eat = () => {
   if (!who.isConnected || !d.open) return;
-  at(1000, () => { dance(who, before.stage, 160); $('#say').textContent = 'ずずっ…ずずずっ！！🤤'; });
-  at(2400, () => {
+  at(1000, () => { who.innerHTML = sprite('slurp', 'eating'); $('#say').textContent = 'ずずっ…ずずずっ！！🤤'; });
+  at(2600, () => {
+    who.innerHTML = gal(before.stage, before.branch, 160); dance(who, before.stage, 160);
     $('#say').textContent = 'んんん〜っ！！うますぎて滅🥹 まじ優勝💕';
     $('#fx').innerHTML = gain > 0 ? `<b class="gain">+${gain} XP</b>` : '';
     $('#gauge').style.width = (evolves ? 100 : pct(after)) + '%';
@@ -1429,6 +1442,6 @@ async function refresh() { await reload(); renderHud(); me?.setHtml(meHtml()); p
     history.replaceState(null, '', location.pathname);
     show('wish'); wishForm(null, {name: q.get('title') || '', url});
   }
-  intro.then(startCloud);
+  intro.then(startCloud).finally(seasonNews);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

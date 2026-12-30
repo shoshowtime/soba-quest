@@ -466,3 +466,29 @@ details.card,.taste{display:block;background:var(--surface);border:1px solid var
 @media (prefers-reduced-motion:reduce){.cutin,.cutin *{animation:none!important}}
 .stage.profile{background:radial-gradient(circle 98px at 50% 114px,#fff6dd 0 99%,transparent 100%),radial-gradient(ellipse at 50% 25%,#b93224,#7d130f 65%,#4a0908)}
 .profile h2{margin-top:10px}
+
+/* そば前・お店のメモ */
+.picks{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:10px}
+.picks summary{cursor:pointer;font-weight:600}
+.picks div{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.picks div label{display:block;margin:0;position:relative}
+.picks div input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0}
+.picks div span{display:block;padding:8px 12px;border-radius:99px;background:#ede5d9;color:var(--muted);font-size:13px}
+.picks div input:checked+span{background:var(--red);color:#fffaf0}
+.picks div input:focus-visible+span{outline:2px solid var(--gold)}
+/* 巡礼スタンプ帳 */
+.pilgrim{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 8px}
+.pilgrim>div{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0}
+.pilgrim h4{font-family:serif;font-size:18px;color:var(--red)}
+.hanko{display:flex;align-items:center;justify-content:center;width:76px;height:76px;padding:6px;border-radius:50%;border:3px double var(--vermillion);background:none;color:var(--vermillion);font-family:serif;font-weight:700;font-size:11px;line-height:1.3;text-align:center;overflow:hidden;rotate:-6deg;overflow-wrap:anywhere}
+.hanko.empty{border:2px dashed #cbbba6;color:#b3a28c;rotate:0deg}
+
+/* コマ送りアニメ */
+.sprite{display:block;flex:none;aspect-ratio:1;background-repeat:no-repeat;background-size:600% 100%;image-rendering:pixelated;animation:sprite .9s steps(6,jump-none) infinite}
+@keyframes sprite{from{background-position:0 0}to{background-position:100% 0}}
+.eating{width:250px;max-width:100%}
+.cutin>.sprite.fx{position:absolute;top:0;width:min(60vw,240px)}
+.cutin small{text-shadow:0 0 6px #000,0 0 3px #000}
+.cutin .dancer{width:min(70vw,300px)}
+.cutin .sprite{animation:sprite .9s steps(6,jump-none) infinite}
+@media (prefers-reduced-motion:reduce){.sprite{animation:none!important;background-position:80% 0}}
