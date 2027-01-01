@@ -572,3 +572,5 @@ dialog .place.scored.top3 i{background:linear-gradient(#f2c39a,#c07a45);border-c
 .emptycard .gal{flex:none}
 .emptycard .say{margin:0 0 4px;font-weight:700;color:var(--red);font-size:16px;line-height:1.5}
 .emptycard .btn{display:block;width:100%;margin-top:8px}
+.namesug{margin-top:-4px}
+.namesug>small{display:block;color:var(--muted);font-size:12px}

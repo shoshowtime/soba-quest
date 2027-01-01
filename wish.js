@@ -62,6 +62,39 @@ async function fillAreas() {
   await txAll(s => done.forEach(v => s('visits').put({...stored(v), area: found.get(v.id)})));
   await refresh();
 }
+// お店を選んだ時。エリアはお店の場所から、住所はお店にいる時だけ自分の現在地から入れる
+async function choosePlace(p, here, onPick) {
+  // Google の住所は保存しない
+  const picked = {...p, address:'', area:''};
+  onPick(picked, here);
+  areaAt(p).then(area => area && onPick({...picked, area}, here, true)).catch(() => {});
+  if (!here || here.acc > STAMP_ACCURACY || meters(here, p) > STAMP_METERS) return;
+  try { const r = await nominatim('reverse', {lat:here.lat, lon:here.lng, zoom:'18'}); onPick({...picked, address: formatAddress(r.address)}, here, true); }
+  catch { toast('住所を取得できませんでした。手で入力してください。'); }
+}
+
+// 店名を打っている途中に、Google のお店の候補を出す(行ったことのある店名は、入力欄の候補に出るので探さない)
+function nameSuggest(input, box, names, onPick, skip) {
+  let timer, run = 0;
+  const hide = () => { box.hidden = true; box.innerHTML = ''; };
+  input.addEventListener('input', () => {
+    clearTimeout(timer); run++;
+    const q = input.value.trim();
+    if (q.length < 2 || !navigator.onLine || skip(q) || names.some(n => norm(n) === norm(q))) return hide();
+    timer = setTimeout(async () => {
+      const id = ++run, here = myPos;
+      try {
+        const list = (await gSearch(q, here ? {center: here} : {})).slice(0, 4);
+        if (id !== run || !box.isConnected) return;
+        if (!list.length) return hide();
+        box.hidden = false;
+        box.innerHTML = `<small>お店の候補(タップで場所も入ります)</small>${list.map((p, i) => `<button type="button" class="place" data-i="${i}"><b>${esc(p.name)}</b><small>${here ? dist(meters(here, p)) + ' ' : ''}${esc(p.address || '')}</small></button>`).join('')}`;
+        box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { hide(); choosePlace(list[+b.dataset.i], here, onPick); });
+      } catch { if (id === run) hide(); }
+    }, 800);
+  });
+}
+
 function locationPicker(box, onPick) {
   let here = myPos || null;
   box.hidden = false;
@@ -75,16 +108,9 @@ function locationPicker(box, onPick) {
     if (here) list.sort((a,b) => meters(here,a) - meters(here,b));
     el.innerHTML = list.map((p,i) => `<button type="button" class="place" data-i="${i}"><b>${esc(p.name)} ${esc(p.branch || '')}</b><small>${here ? Math.round(meters(here,p)) + 'm ' : ''}${esc(p.address || '')}</small></button>`).join('');
     msg(list.length ? 'お店を選んでください。' : empty);
-    el.querySelectorAll('.place').forEach(b => b.onclick = async () => {
-      const p = list[+b.dataset.i];
+    el.querySelectorAll('.place').forEach(b => b.onclick = () => {
       box.hidden = true; box.innerHTML = '';
-      // Google の住所は保存しない。お店にいる時だけ、自分の現在地から住所を入れる
-      const picked = {...p, address:'', area:''};
-      onPick(picked, here);
-      areaAt(p).then(area => area && onPick({...picked, area}, here, true)).catch(() => {});
-      if (!here || here.acc > STAMP_ACCURACY || meters(here, p) > STAMP_METERS) return;
-      try { const r = await nominatim('reverse', {lat:here.lat, lon:here.lng, zoom:'18'}); onPick({...picked, address: formatAddress(r.address)}, here, true); }
-      catch { toast('住所を取得できませんでした。手で入力してください。'); }
+      choosePlace(list[+b.dataset.i], here, onPick);
     });
   };
   const search = async () => {

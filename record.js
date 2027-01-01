@@ -41,7 +41,7 @@ async function visitForm(v, wish, again, draft) {
   const slider = (k, n, val) => `<div class="rating" data-k="${k}" role="group" aria-label="${n}の点数"><div class="rhead"><span>${n}</span><button type="button" data-step="-1" aria-label="1点下げる">−</button><button type="button" class="val" aria-expanded="false" aria-label="${n}の点数を0〜10から選ぶ"><output>${val}</output></button><button type="button" data-step="1" aria-label="1点上げる">＋</button></div>
     <div class="cells">${Array.from({length:11}, (_, i) => `<button type="button" data-n="${i}" aria-label="${i}点">${i}</button>`).join('')}</div><input type="hidden" name="${k}" value="${val}"></div>`;
   // 先に写真・店名・種類と点数。細かい項目はたたんでおく
-  const nameField = `<label>店名<input name="shop" required list="shops" value="${esc(cur.shop)}"><datalist id="shops">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>`;
+  const nameField = `<label>店名<input name="shop" required list="shops" value="${esc(cur.shop)}" autocomplete="off"><datalist id="shops">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label><div id="namesug" class="chips namesug" hidden></div>`;
   const placeFields = `<label>支店名(チェーン店のとき)<input name="branch" value="${esc(cur.branch || '')}" placeholder="例: 神田店"></label>
     <label>住所<input name="address" value="${esc(cur.address || '')}" placeholder="ロケーションで自動入力"></label>
     <label>エリア<input name="area" value="${esc(cur.area)}" placeholder="お店の場所から自動で入ります"></label>`;
@@ -254,7 +254,7 @@ async function visitForm(v, wish, again, draft) {
     if (failed) toast(`${failed}枚の写真は読み込めませんでした。`);
     busy = false;
   };
-  if ($('#locbtn')) $('#locbtn').onclick = () => locationPicker($('#picker'), (p, here, addressOnly) => {
+  const applyPick = (p, here, addressOnly) => {
     if (addressOnly && (!picked || picked.name !== p.name || form.elements.shop.value !== p.name)) return;
     picked = p;
     if (!addressOnly) { areaFrom = ''; form.elements.shop.value = p.name; form.elements.branch.value = p.branch || ''; form.elements.shop.onchange(); }
@@ -264,7 +264,10 @@ async function visitForm(v, wish, again, draft) {
     touch();
     // お店の近くにいれば、そのまま現地スタンプの対象にする
     if (here && here.acc <= STAMP_ACCURACY && !v) { gps = here; if (meters(here, p) <= STAMP_METERS) $('#gps').textContent = 'お店の近くにいます(現地スタンプ対象)'; }
-  });
+  };
+  if ($('#locbtn')) $('#locbtn').onclick = () => { $('#namesug').hidden = true; locationPicker($('#picker'), applyPick); };
+  // 店名を打つと、お店の候補を出す(選んだお店と同じ名前の時は出さない)
+  if (!v && !again) nameSuggest(form.elements.shop, $('#namesug'), names, applyPick, q => picked && norm(picked.name) === norm(q));
   if (!v) $('#gps').onclick = async e => {
     const b = e.target; b.textContent = '現在地を確認中…';
     try {
