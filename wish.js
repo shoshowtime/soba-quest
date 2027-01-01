@@ -160,7 +160,7 @@ const WISH_ICONS = {
 };
 function wishCard(w, m) {
   const site = safeUrl(w.url);
-  return `<div class="wish slim"><div class="wishhead"><span class="wishname"><b>${esc(w.name)}</b>${w.note === GAL_PICK ? `<img class="galmark" src="${galFile(progress(visits).stage, 'face.png')}" alt="ギャルのおすすめ" title="ギャルのおすすめ">` : ''}${m < 1e9 ? `<small>${dist(m)}</small>` : ''}</span>${site ? `<a class="wicon" href="${esc(site)}" target="_blank" rel="noopener" aria-label="お店のリンク">${WISH_ICONS.link}</a>` : ''}<button class="wicon" data-ed="${esc(w.id)}" aria-label="編集">${WISH_ICONS.edit}</button></div>${w.note && w.note !== GAL_PICK ? `<p>${esc(w.note)}</p>` : ''}
+  return `<div class="wish slim"><div class="wishhead"><span class="wishname"><b>${esc(w.name)}</b>${w.note === GAL_PICK ? `<img class="galmark" src="${galFile(progress(visits).stage, 'face.webp')}" alt="ギャルのおすすめ" title="ギャルのおすすめ">` : ''}${m < 1e9 ? `<small>${dist(m)}</small>` : ''}</span>${site ? `<a class="wicon" href="${esc(site)}" target="_blank" rel="noopener" aria-label="お店のリンク">${WISH_ICONS.link}</a>` : ''}<button class="wicon" data-ed="${esc(w.id)}" aria-label="編集">${WISH_ICONS.edit}</button></div>${w.note && w.note !== GAL_PICK ? `<p>${esc(w.note)}</p>` : ''}
     <div class="wishbtns"><a class="chip" href="${esc(placeLink(w))}" target="_blank" rel="noopener">${WISH_ICONS.pin}Maps</a><a class="chip" href="${tabelog(w.name)}" target="_blank" rel="noopener">${WISH_ICONS.bowl}食べログ</a><button class="chip" data-go="${esc(w.id)}">${WISH_ICONS.check}行った</button><button class="chip" data-info="${esc(w.id)}">★ 口コミ</button></div></div>`;
 }
 

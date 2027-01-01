@@ -68,7 +68,7 @@ function drawPhoto(g, img, x, y, w, h, crop) {
 const images = new Map();
 const cachedImage = src => { if (!images.has(src)) { if (images.size > 12) images.clear(); images.set(src, loadImage(src).catch(e => { images.delete(src); throw e; })); } return images.get(src); };
 // 今のレベルのギャルの丸いアイコン
-const galIcon = mood => { const stage = progress(visits).stage; return cachedImage(galFile(stage, `${mood}.png`)).catch(() => cachedImage(galFile(stage, 'ask.png'))).catch(() => null); };
+const galIcon = mood => { const stage = progress(visits).stage; return cachedImage(galFile(stage, `${mood}.webp`)).catch(() => cachedImage(galFile(stage, 'ask.webp'))).catch(() => null); };
 // 背景の青海波。下の段から順に重ねて、波の形にする
 function seigaiha(g) {
   const r = 80;

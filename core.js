@@ -68,8 +68,8 @@ const galBox = stage => `${GAL_CENTER[stage]-120} 20 240 525`;
 const galSvg = (stage, href, height, cls='') => `<svg class="gal" width="${Math.round(height*240/525)}" height="${height}" viewBox="${galBox(stage)}" role="img" aria-label="そばギャル"><g class="${cls}"><image href="${href}" width="320" height="560"/></g></svg>`;
 
 function gal(stage, branch, size=96, faceOnly=false) {
-  if (faceOnly) return `<img class="gal face" src="${galFile(stage, 'face.png')}" width="${size}" height="${size}" alt="そばギャル">`;
-  return galSvg(stage, galFile(stage, 'idle.png'), Math.round(size*1.5), 'bob');
+  if (faceOnly) return `<img class="gal face" src="${galFile(stage, 'face.webp')}" width="${size}" height="${size}" alt="そばギャル">`;
+  return galSvg(stage, galFile(stage, 'idle.webp'), Math.round(size*1.5), 'bob');
 }
 
 // 喜ぶ動きを1回(約1.5秒)再生して、立ち絵に戻す。毎回新しいURLにして最初のコマから動かす

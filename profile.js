@@ -106,7 +106,7 @@ function cutin({id, name, line, head = 'そば技', kind = ''}) {
     const host = $('#dlg').open ? $('#dlg') : document.body, p = progress(visits);
     const el = document.createElement('button');
     el.type = 'button'; el.className = `cutin ${kind}`;
-    el.innerHTML = `<i class="rays"></i>${kind === 'rankup' ? '' : sprite(id === 'tempura' ? 'fx_tempura.png' : 'fx_burst.png', 'fx')}<small>${head}</small><b>${esc(name)}</b>${kind === 'rankup' ? sprite(galFile(p.stage, 'rankup.png'), 'dancer') : `<img src="${galFile(p.stage, 'high.png')}" alt="">`}<span>${esc(line)}</span>`;
+    el.innerHTML = `<i class="rays"></i>${kind === 'rankup' ? '' : sprite(id === 'tempura' ? 'fx_tempura.webp' : 'fx_burst.webp', 'fx')}<small>${head}</small><b>${esc(name)}</b>${kind === 'rankup' ? sprite(galFile(p.stage, 'rankup.webp'), 'dancer') : `<img src="${galFile(p.stage, 'high.webp')}" alt="">`}<span>${esc(line)}</span>`;
     const end = () => { if (!el.isConnected) return; clearTimeout(timer); el.remove(); done(); };
     host.append(el);
     const timer = setTimeout(end, 2200);

@@ -18,7 +18,7 @@ function feed(before, after, note, undo, intro) {
   // 技のカットインが終わってから、そばを食べる
   const eat = () => {
   if (!who.isConnected || !d.open) return;
-  at(1000, () => { who.innerHTML = sprite(galFile(before.stage, 'slurp.png'), 'eating'); $('#say').textContent = 'ずずっ…ずずずっ！！🤤'; });
+  at(1000, () => { who.innerHTML = sprite(galFile(before.stage, 'slurp.webp'), 'eating'); $('#say').textContent = 'ずずっ…ずずずっ！！🤤'; });
   at(2600, () => {
     who.innerHTML = gal(before.stage, before.branch, 160); dance(who, before.stage, 160);
     $('#say').textContent = 'んんん〜っ！！うますぎて滅🥹 まじ優勝💕';
@@ -30,7 +30,7 @@ function feed(before, after, note, undo, intro) {
   if (evolves) {
     at(4200, () => { $('.yard').classList.add('flash'); $('#say').textContent = 'え、待って待って！？うち光ってね！？😳💫'; });
     at(5400, () => {
-      $('.yard').classList.remove('flash'); who.dataset.play = '0'; who.innerHTML = sprite(galFile(after.stage, 'rankup.png'), 'eating');
+      $('.yard').classList.remove('flash'); who.dataset.play = '0'; who.innerHTML = sprite(galFile(after.stage, 'rankup.webp'), 'eating');
       $('#say').textContent = 'やばやばやば！！進化したんだけど〜🥹✨';
       $('#gauge').style.width = pct(after) + '%';
       $('#sub').textContent = `Lv.${after.level} ${galName(after)}`;

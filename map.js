@@ -19,18 +19,18 @@ const bar = (p) => {
 
 function renderHud() {
   const p = progress(visits);
-  // 動く画像は大きいので、今と次のレベルの分だけ先に読んでおく
-  for (const f of [galFile(p.stage, 'slurp.png'), galFile(p.stage, 'rankup.png'), galFile(Math.min(p.stage + 1, STAGES.length - 1), 'rankup.png')]) new Image().src = f;
-  const askPic = $('#ask img'), askSrc = galFile(p.stage, 'ask.png');
+  // 今と次のレベルの絵を先に読んでおく(読んだ絵は電波がない時にも出せるよう保存される)
+  for (const f of [...['slurp','rankup','happy','low','normal','high'].map(k => galFile(p.stage, k + '.webp')), galFile(Math.min(p.stage + 1, STAGES.length - 1), 'rankup.webp')]) new Image().src = f;
+  const askPic = $('#ask img'), askSrc = galFile(p.stage, 'ask.webp');
   if (askPic.getAttribute('src') !== askSrc) askPic.src = askSrc;
-  $('#hud').innerHTML = `<img class="logo" src="logo.png" alt="そばっしょ！"><button id="galbtn" class="${view === 'gal' ? 'on' : ''}" aria-label="相棒を見る">${gal(p.stage, p.branch, 50, true)}</button>
+  $('#hud').innerHTML = `<img class="logo" src="logo.webp" alt="そばっしょ！"><button id="galbtn" class="${view === 'gal' ? 'on' : ''}" aria-label="相棒を見る">${gal(p.stage, p.branch, 50, true)}</button>
     <div class="grow"><b>Lv.${p.level}</b> ${esc(galName(p))}<small class="hudxp">${p.xp} XP</small>${bar(p)}</div><button class="pill" id="danbtn" aria-label="そば道の段位を見る">${sobaRank(visits).name}</button>`;
   $('#galbtn').onclick = () => show('gal');
   $('#danbtn').onclick = () => { meTab = 'me'; show('gal'); };
 }
 
 const PIN_ICONS = ['soba','❤️','🍜','🍤','🍶','🚩']; // soba は利用者のざるそばアイコン(前の ⭐ もこれになる)
-const iconHtml = i => i === 'soba' ? '<img class="sobaicon" src="soba-icon.png" alt="そば">' : i;
+const iconHtml = i => i === 'soba' ? '<img class="sobaicon" src="soba-icon.webp" alt="そば">' : i;
 const iconOf = w => PIN_ICONS.includes(w.icon) ? w.icon : PIN_ICONS[0];
 
 // 店ごとにまとめて、点数は全部の記録の平均
