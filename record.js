@@ -37,7 +37,8 @@ async function visitForm(v, wish, again, draft) {
   const names = [...new Set(visits.map(x => x.shop))];
   const menus = [...new Set(visits.map(x => x.menu).filter(Boolean))];
   // 点数はタップで選ぶ(なぞって動かす方式は、画面を送る時に値が変わってしまう)
-  const slider = (k, n, val) => `<div class="rating" data-k="${k}" role="group" aria-label="${n}の点数"><div class="rhead"><span>${n}</span><button type="button" data-step="-1" aria-label="1点下げる">−</button><output>${val}</output><button type="button" data-step="1" aria-label="1点上げる">＋</button></div>
+  // ふだんは1行(−・点数・＋)。点数を押すと0〜10の表が開き、選ぶと閉じる
+  const slider = (k, n, val) => `<div class="rating" data-k="${k}" role="group" aria-label="${n}の点数"><div class="rhead"><span>${n}</span><button type="button" data-step="-1" aria-label="1点下げる">−</button><button type="button" class="val" aria-expanded="false" aria-label="${n}の点数を0〜10から選ぶ"><output>${val}</output></button><button type="button" data-step="1" aria-label="1点上げる">＋</button></div>
     <div class="cells">${Array.from({length:11}, (_, i) => `<button type="button" data-n="${i}" aria-label="${i}点">${i}</button>`).join('')}</div><input type="hidden" name="${k}" value="${val}"></div>`;
   // 先に写真・店名・種類と点数。細かい項目はたたんでおく
   const nameField = `<label>店名<input name="shop" required list="shops" value="${esc(cur.shop)}"><datalist id="shops">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>`;
@@ -148,9 +149,12 @@ async function visitForm(v, wish, again, draft) {
   const nameBox = form.elements.specialName;
   let typed = !!cur.special, rateTouched = false;
   const label = () => $('.rating[data-k="special"] .rhead span', form).textContent = nameBox.value.trim() || '特別枠';
-  form.querySelectorAll('.rating button').forEach(b => b.onclick = () => {
+  const openPicker = box => form.querySelectorAll('.rating').forEach(x => { const on = x === box && !x.classList.contains('open'); x.classList.toggle('open', on); x.querySelector('.val').setAttribute('aria-expanded', on); });
+  form.querySelectorAll('.rating .val').forEach(b => b.onclick = () => openPicker(b.closest('.rating')));
+  form.querySelectorAll('.rating [data-n], .rating [data-step]').forEach(b => b.onclick = () => {
     const input = b.closest('.rating').querySelector('input');
     input.value = b.dataset.n ?? Math.min(10, Math.max(0, +input.value + +b.dataset.step));
+    if (b.dataset.n != null) openPicker(null);
     update(); touch();
   });
   nameBox.oninput = () => { typed = true; label(); };
