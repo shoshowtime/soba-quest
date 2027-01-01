@@ -10,7 +10,7 @@ function feed(before, after, note, undo, intro) {
   d.showModal(); d.scrollTop = 0;
   const stop = () => timers.forEach(clearTimeout);
   d.oncancel = stop;
-  $('#ok').onclick = () => { stop(); d.close(); };
+  $('#ok').onclick = () => { stop(); d.close(); offerAccount(); };
   $('#undo').onclick = async () => { if (!confirm('いま保存した記録を取り消しますか？')) return; stop(); await undo(); d.close(); toast('取り消しました。'); };
   const quick = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const at = (ms, fn) => quick ? fn() : timers.push(setTimeout(fn, ms));

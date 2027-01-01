@@ -93,7 +93,7 @@ function renderGal() {
   navigator.storage?.persisted?.().then(ok => { const s = $('#persist'); if (s) s.textContent = ok ? '自動削除からの保護: オン' : '自動削除からの保護: オフ(ホーム画面に追加して使うと、オンになりやすいです)'; });
   $('#verify').onchange = e => { verifyBackup(e.target.files[0]); e.target.value = ''; };
   $('#export').onclick = exportData;
-  $('#account').onclick = accountForm;
+  $('#account').onclick = () => accountForm();
   $('#tofriends').onclick = () => show('friends');
   $('#import').onchange = e => importData(e.target.files[0]);
 }

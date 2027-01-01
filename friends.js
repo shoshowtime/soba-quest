@@ -74,7 +74,7 @@ function renderFriends() {
   const box = $('#v-friends');
   if (!session() || !userName()) {
     box.innerHTML = `<h2>フレンズ</h2><p class="note">フレンズ機能は、ユーザーネームを決めてログインすると使えます。</p><button class="btn primary" id="flogin">ログイン・名前の設定</button>`;
-    $('#flogin').onclick = accountForm;
+    $('#flogin').onclick = () => accountForm();
     return;
   }
   // 画面を作り直すと入力中の文字が消えるので、外枠がある時は一覧だけ描き直す

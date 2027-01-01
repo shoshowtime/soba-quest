@@ -26,6 +26,7 @@ function splash() {
     const wait = () => { clearTimeout(timer); timer = setTimeout(end, 7000); };
     wait();
     v.onended = v.onerror = end;
+    v.onplaying = () => box.classList.add('ready');
     box.querySelector('#introskip').onclick = e => { e.stopPropagation(); end(); };
     // 音は、止められた時だけ消して流し、画面を押したら最初から声つきで流し直す
     box.onclick = () => {

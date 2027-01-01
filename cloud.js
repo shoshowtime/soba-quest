@@ -233,10 +233,10 @@ const loginError = e => e.code === 'other_owner' ? 'ログインをやめまし�
   : e.status === 429 ? '短い時間に何度も試したため、少し待ってからもう一度お願いします。'
   : 'つながりませんでした。電波を確認して、もう一度お願いします。';
 
-function accountForm() {
+function accountForm(lead = '') {
   const d = $('#dlg'), s = session();
   d.oncancel = null;
-  d.innerHTML = `<form id="acc">${xClose('accclose')}<h2>アカウント</h2>
+  d.innerHTML = `<form id="acc">${xClose('accclose')}<h2>アカウント</h2>${lead ? `<p class="lead">${esc(lead)}</p>` : ''}
     <label>ユーザーネーム<input name="username" maxlength="20" value="${esc(userName())}" placeholder="ギャルに呼んでほしい名前" autocomplete="nickname"></label>
     ${s ? `<p class="note">${esc(s.email)} でログイン中</p><button type="button" class="btn" id="now">今すぐ保存する</button><button type="button" class="btn" id="out">ログアウト</button>`
       : `<p class="note">ログインすると、記録と写真がクラウドにも保存されます。見られるのは自分だけです。</p>
@@ -297,16 +297,20 @@ function passwordForm(access) {
   d.showModal();
 }
 
+// 最初はアカウントを聞かずに使ってもらい、1件目を記録したあとで一度だけ聞く
+function offerAccount() {
+  if (!visits.length || userName() || session() || localStorage.getItem('soba-asked') || $('#dlg').open) return;
+  localStorage.setItem('soba-asked', '1');
+  accountForm('最初の一杯、おつかれさま！ログインしておくと、スマホを替えても記録と写真が残ります。あとで、左上のギャル →「設定」からでもできます。');
+}
+
 function startCloud() {
   const hash = new URLSearchParams(location.hash.slice(1));
   if (hash.get('access_token') || hash.get('error_description')) {
     history.replaceState(null, '', location.pathname + location.search);
     if (hash.get('type') === 'recovery') passwordForm(hash.get('access_token'));
     else if (hash.get('error_description')) toast('メールのリンクの期限が切れています。');
-  } else if (!userName() && !session() && !localStorage.getItem('soba-asked') && !$('#dlg').open) {
-    localStorage.setItem('soba-asked', '1');
-    accountForm();
-  }
+  } else offerAccount();
   window.addEventListener('online', syncSoon);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - syncedAt > 60000) syncSoon(); });
   sync();
