@@ -43,6 +43,10 @@ function calendar(list) {
 }
 
 function renderBook() {
+  if (!visits.length) {
+    $('#v-book').innerHTML = emptyCard('図鑑、まだからっぽ〜！', '食べたそばを記録すると、お店がここに並んでいくよ。写真つきだと経験値ももらえる！', [['add', '最初の一杯を記録する', true], ['wish', '行きたいお店を探す']]);
+    return bindEmpty($('#v-book'));
+  }
   const shops = new Set(visits.map(shopKey)).size, areas = [...new Set(visits.map(v => v.area).filter(Boolean))].sort();
   const tags = [...new Set(visits.flatMap(v => v.tags || []))].sort();
   const favs = favorites(visits);
@@ -111,6 +115,10 @@ function archive() {
   }).join('')}`;
 }
 function renderRank() {
+  if (!visits.length) {
+    $('#v-rank').innerHTML = emptyCard('まとめは記録がたまってからのお楽しみ✨', '行った回数や平均点のランキング、年間のまとめ画像がここにできるよ。', [['add', 'そばを記録する', true]]);
+    return bindEmpty($('#v-rank'));
+  }
   const list = inPeriod(visits, period, year), top = ranking(list, rankBy);
   const mata = shopList().filter(r => r.mata).sort((a,b) => b.n - a.n);
   const best = list.filter(v => v.scores).sort((a,b) => average(b) - average(a))[0];

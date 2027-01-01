@@ -10,6 +10,14 @@ function toast(msg) {
   try { t.hidePopover(); t.showPopover(); } catch { t.style.display = 'block'; }
   clearTimeout(toast.t); toast.t = setTimeout(() => { t.textContent = ''; try { t.hidePopover(); } catch { t.style.display = ''; } }, 3500);
 }
+// 記録がまだない画面の案内。ギャルがしゃべって、次にすることのボタンを出す
+const EMPTY_ACTIONS = {add: () => visitForm(), wish: () => show('wish'), near: () => $('#wnear')?.click()};
+function emptyCard(line, text, buttons = []) {
+  const p = progress(visits);
+  return `<div class="emptycard">${gal(p.stage, p.branch, 110)}<div><p class="say">${esc(line)}</p><p class="note">${esc(text)}</p>
+    ${buttons.map(([act, label, primary]) => `<button type="button" class="btn ${primary ? 'primary' : ''}" data-empty="${act}">${esc(label)}</button>`).join('')}</div></div>`;
+}
+const bindEmpty = root => root.querySelectorAll('[data-empty]').forEach(b => b.onclick = () => EMPTY_ACTIONS[b.dataset.empty]());
 const galName = p => STAGES[p.stage].name;
 const bar = (p) => {
   if (!p.next) return '<div class="xp"><i style="width:100%"></i></div>';

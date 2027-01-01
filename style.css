@@ -566,3 +566,9 @@ dialog .place.scored i{position:absolute;left:-4px;top:-6px;min-width:22px;heigh
 dialog .place.scored.top1 i{background:linear-gradient(#ffe58a,#e8a91e)}
 dialog .place.scored.top2 i{background:linear-gradient(#fff,#bfc4cc);border-color:#9aa1ab}
 dialog .place.scored.top3 i{background:linear-gradient(#f2c39a,#c07a45);border-color:#a5622f}
+
+/* 記録がまだない画面の案内 */
+.emptycard{display:flex;gap:12px;align-items:center;margin:16px 0;padding:14px;background:#fff;border:1px solid var(--line);border-radius:18px}
+.emptycard .gal{flex:none}
+.emptycard .say{margin:0 0 4px;font-weight:700;color:var(--red);font-size:16px;line-height:1.5}
+.emptycard .btn{display:block;width:100%;margin-top:8px}

@@ -171,7 +171,8 @@ function renderWish() {
     <div id="found"></div>
     <h3>行きたいリスト</h3>
     <button class="btn" id="neww">自分で入力して追加</button>
-    ${[...wishes].sort((a,b) => (far(a) - far(b)) || b.created - a.created).map(w => wishCard(w, far(w))).join('') || '<p class="empty">インスタなどで気になった店を、リンクと一緒に残せます。</p>'}`;
+    ${[...wishes].sort((a,b) => (far(a) - far(b)) || b.created - a.created).map(w => wishCard(w, far(w))).join('') || emptyCard('行きたいお店、まだないの？', 'インスタなどで気になった店を、リンクと一緒に残せるよ。近くのそば屋も探せる！', [['near', '📍 近くのそば屋を探す', true]])}`;
+  bindEmpty($('#v-wish'));
   $('#neww').onclick = () => wishForm();
   $('#wsearch').onsubmit = e => { e.preventDefault(); const q = e.target.q.value.trim(); if (!q) return; e.target.q.blur(); found.q = q; runSearch(() => searchSoba(q)); };
   $('#wnear').onclick = () => runSearch(async () => { found.q = ''; myPos = await getPos(); return sobaAround(myPos, '現在地'); });
