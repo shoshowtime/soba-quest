@@ -246,8 +246,10 @@ async function visitForm(v, wish, again, draft) {
     let failed = 0;
     for (const file of files.slice(0, MAX_PHOTOS - photos.length)) {
       try {
+        const first = !v && !photos.length;
         const taken = v || dateTouched || photos.length ? '' : await takenDate(file);
         if (taken && !dateTouched) { form.elements.date.value = taken; if (taken !== today()) { dropArea('gps'); toast('写真の撮影日を入れました。'); } }
+        if (first && !again && !picked) photoPlace(file);
         photos.push(await shrink(file)); thumbs(); touch();
       } catch { failed++; }
     }
@@ -266,6 +268,20 @@ async function visitForm(v, wish, again, draft) {
     if (here && here.acc <= STAMP_ACCURACY && !v) { gps = here; if (meters(here, p) <= STAMP_METERS) $('#gps').textContent = 'お店の近くにいます(現地スタンプ対象)'; }
   };
   if ($('#locbtn')) $('#locbtn').onclick = () => { $('#namesug').hidden = true; locationPicker($('#picker'), applyPick); };
+  // 1枚目の写真に撮った場所が入っていれば、その近くのそば屋を候補に出す(なければエリアだけ入れる)
+  const photoPlace = async file => {
+    let pt = null;
+    try { pt = exifGps(await file.slice(0, 262144).arrayBuffer()); } catch {}
+    if (!pt) return;
+    let list = [];
+    try { list = (await findSoba(pt, 200)).sort((a,b) => meters(pt, a) - meters(pt, b)).slice(0, 4); } catch {}
+    if (!form.isConnected || picked) return;
+    if (!list.length) return areaAt(pt).then(a => { if (!picked) { dropArea('gps'); setArea(a, 'photo'); } }).catch(() => {});
+    const box = $('#namesug');
+    box.hidden = false;
+    box.innerHTML = `<small>📷 写真を撮った場所の近くのお店(タップで場所も入ります)</small>${list.map((p, i) => `<button type="button" class="place" data-i="${i}"><b>${esc(p.name)}</b><small>${dist(meters(pt, p))} ${esc(p.address || '')}</small></button>`).join('')}`;
+    box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { box.hidden = true; box.innerHTML = ''; choosePlace(list[+b.dataset.i], null, applyPick); });
+  };
   // 店名を打つと、お店の候補を出す(選んだお店と同じ名前の時は出さない)
   if (!v && !again) nameSuggest(form.elements.shop, $('#namesug'), names, applyPick, q => picked && norm(picked.name) === norm(q));
   if (!v) $('#gps').onclick = async e => {

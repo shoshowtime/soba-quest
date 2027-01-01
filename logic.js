@@ -189,7 +189,44 @@ function pilgrimage(visits) {
   });
 }
 
-if (typeof module !== 'undefined') module.exports = {assignPlaces, progress, ranking, inPeriod, meters, average, branchOf, sobaRank, techniques, titles, pilgrimage, parseSpeech, STAGES, RANKS};
+// 写真(JPEG)の位置情報(EXIF の GPS)。なければ null。スマホによっては写真を選ぶ時に位置が消される
+function exifGps(buf) {
+  const d = new DataView(buf);
+  if (d.byteLength < 4 || d.getUint16(0) !== 0xFFD8) return null;
+  let p = 2;
+  while (p + 4 <= d.byteLength) {
+    const marker = d.getUint16(p), size = d.getUint16(p + 2);
+    if ((marker & 0xFF00) !== 0xFF00 || size < 2) return null;
+    if (marker === 0xFFE1 && p + 10 <= d.byteLength && d.getUint32(p + 4) === 0x45786966) return tiffGps(d, p + 10, p + 2 + size);  // "Exif"
+    if (marker === 0xFFDA) return null;  // 画像の本体に入ったら終わり
+    p += 2 + size;
+  }
+  return null;
+}
+function tiffGps(d, t, end) {
+  if (t + 8 > Math.min(end, d.byteLength)) return null;
+  const le = d.getUint16(t) === 0x4949, u16 = o => d.getUint16(t + o, le), u32 = o => d.getUint32(t + o, le);
+  const ok = (o, n) => t + o + n <= Math.min(end, d.byteLength);
+  const entries = ifd => { if (!ok(ifd, 2)) return []; const n = u16(ifd); return Array.from({length: n}, (_, i) => ifd + 2 + i * 12).filter(o => ok(o, 12)).map(o => ({tag: u16(o), type: u16(o + 2), count: u32(o + 4), at: o + 8})); };
+  const gpsTag = entries(u32(4)).find(e => e.tag === 0x8825);
+  if (!gpsTag) return null;
+  const gps = Object.fromEntries(entries(u32(gpsTag.at)).map(e => [e.tag, e]));
+  const ref = e => e && ok(e.at, 1) ? String.fromCharCode(d.getUint8(t + e.at)) : '';
+  const dms = e => {
+    if (!e || e.type !== 5 || e.count !== 3) return null;
+    const o = u32(e.at);
+    if (!ok(o, 24)) return null;
+    const [deg, min, sec] = [0, 1, 2].map(i => { const den = u32(o + i * 8 + 4); return den ? u32(o + i * 8) / den : NaN; });
+    return deg + min / 60 + sec / 3600;
+  };
+  let lat = dms(gps[2]), lng = dms(gps[4]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return null;
+  if (ref(gps[1]) === 'S') lat = -lat;
+  if (ref(gps[3]) === 'W') lng = -lng;
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? {lat, lng} : null;
+}
+
+if (typeof module !== 'undefined') module.exports = {assignPlaces, progress, ranking, inPeriod, meters, average, branchOf, sobaRank, techniques, titles, pilgrimage, parseSpeech, exifGps, STAGES, RANKS};
 
 // 話した言葉から点数を読み取り、残りをレビューの文にする
 function parseSpeech(text, special) {
