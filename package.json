@@ -1,0 +1,8 @@
+{
+  "name": "soba-quest",
+  "private": true,
+  "description": "そばっしょ！ そば屋の記録アプリ",
+  "scripts": {
+    "test": "node --test"
+  }
+}

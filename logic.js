@@ -189,7 +189,7 @@ function pilgrimage(visits) {
   });
 }
 
-if (typeof module !== 'undefined') module.exports = {assignPlaces, progress, ranking, inPeriod, meters, average};
+if (typeof module !== 'undefined') module.exports = {assignPlaces, progress, ranking, inPeriod, meters, average, branchOf, sobaRank, techniques, titles, pilgrimage, parseSpeech, STAGES, RANKS};
 
 // 話した言葉から点数を読み取り、残りをレビューの文にする
 function parseSpeech(text, special) {
