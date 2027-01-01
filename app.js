@@ -97,7 +97,7 @@ async function importData(file) {
       rows.push({list, rec: {...rest, photo: list[0] ? await thumbnail(list[0]) : '', photoCount: list.length}});
     }
     await txAll(store => {
-      rows.forEach(({list, rec}) => { store('visits').put(rec); store('photos').put({id:rec.id, list}); });
+      rows.forEach(({list, rec}) => { store('visits').put(rec); store('photos').put(photoRow(rec.id, list)); });
       [...addW, ...newW].forEach(w => store('wishes').put(w));
     });
     await refresh(); toast(`記録${rows.length}件・行きたい店${addW.length + newW.length}件を読み込みました。`);
@@ -118,8 +118,9 @@ async function refresh() { await reload(); renderHud(); me?.setHtml(meHtml()); p
   const intro = splash();
   try { db = await open(); }
   catch { document.body.textContent = 'このブラウザでは記録を保存できません。通常モードの Chrome で開いてください。'; return; }
-  await migrate(); await reload(); renderHud(); noLocButton(); initMap().then(() => { locateShops(); refreshGoogleLocs(); fillAreas(); });
+  await checkBlobs(); await migrate(); await reload(); renderHud(); noLocButton(); initMap().then(() => { locateShops(); refreshGoogleLocs(); fillAreas(); });
   navigator.storage?.persist?.();
+  setTimeout(() => blobifyPhotos().catch(() => {}), 5000);
   document.querySelectorAll('nav [data-v]').forEach(b => b.onclick = () => show(b.dataset.v));
   $('#add').onclick = () => visitForm();
   $('#locate').onclick = () => locate(true);

@@ -30,9 +30,55 @@ const txAll = fn => new Promise((ok, ng) => {
 // 写真は「そば」の後ろに「メニュー」を並べて保存し、メニューの枚数を menuCount に持つ
 const MAX_MENU = 4;
 const splitPhotos = (v, list) => { const cut = list.length - Math.min(v?.menuCount || 0, list.length); return [list.slice(0, cut), list.slice(cut)]; };
+// 写真は画像データ(Blob)のまま保存する(文字の data URL で保存すると約3割大きくなる)
+// 読む時は、これまでどおり data URL にして返す。古い形({list})のままの記録もそのまま読める
+const toBlob = url => {
+  const m = typeof url === 'string' && url.match(/^data:([^;,]*);base64,/);
+  if (!m) return url;
+  const bin = atob(url.slice(m[0].length)), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], {type: m[1]});
+};
+const toDataUrl = b => typeof b === 'string' ? b : new Promise((ok, ng) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ng(r.error); r.readAsDataURL(b); });
+// この端末が画像データをそのまま保存できるか、最初に小さなデータで確かめる(できない時は今までの形で保存)
+let blobsOk = localStorage.getItem('soba-blob-ok') === '1';
+async function checkBlobs() {
+  try {
+    await tx('photos','readwrite', s => s.put({id:'blobtest', blobs:[new Blob([new Uint8Array([1, 2, 3])], {type:'image/jpeg'})]}));
+    const b = (await tx('photos','readonly', s => s.get('blobtest')))?.blobs?.[0];
+    blobsOk = b instanceof Blob && b.size === 3 && (await b.arrayBuffer()).byteLength === 3;
+    await tx('photos','readwrite', s => s.delete('blobtest'));
+  } catch { blobsOk = false; }
+  localStorage.setItem('soba-blob-ok', blobsOk ? '1' : '0');
+  return blobsOk;
+}
+const photoRow = (id, list) => blobsOk ? {id, blobs: list.map(toBlob)} : {id, list};
+const photoList = async row => row?.blobs ? Promise.all(row.blobs.map(toDataUrl)) : row?.list || null;
+const readPhotos = async id => photoList(await tx('photos','readonly', s => s.get(id)));
+// 古い形の写真を、1件ずつ画像データの形に保存し直す(起動の邪魔をしないよう、あとで少しずつ)
+async function blobifyPhotos() {
+  if (!blobsOk || localStorage.getItem('soba-blobs') === '1') return;
+  const keys = await tx('photos','readonly', s => s.getAllKeys());
+  for (const id of keys) {
+    if (['draft', 'sync', 'blobtest'].includes(id)) continue;
+    try {
+      const row = await tx('photos','readonly', s => s.get(id));
+      if (!row?.list) continue;
+      const next = photoRow(id, row.list);
+      if (!next.blobs || !(await photoList(next)).every((u, i) => u === row.list[i])) continue;  // 元に戻せない写真は古い形のまま
+      await tx('photos','readwrite', s => s.put(next));
+      // 保存したものを読み直して、元と同じでなければ元に戻して中止する
+      const saved = await readPhotos(id).catch(() => null);
+      if (!saved || saved.length !== row.list.length || !saved.every((u, i) => u === row.list[i])) {
+        await tx('photos','readwrite', s => s.put(row)); blobsOk = false; localStorage.setItem('soba-blob-ok', '0'); return;
+      }
+    } catch (e) { console.warn('blobify', id, e); return; }
+    await new Promise(ok => setTimeout(ok, 30));
+  }
+  localStorage.setItem('soba-blobs', '1');
+}
 async function fullPhotos(v) {
-  const p = await tx('photos','readonly', s => s.get(v.id));
-  return p?.list || v.photos || (v.photo ? [v.photo] : []);
+  return (await readPhotos(v.id)) || v.photos || (v.photo ? [v.photo] : []);
 }
 async function thumbnail(url) {
   const img = await createImageBitmap(await (await fetch(url)).blob());
@@ -48,7 +94,7 @@ async function migrate() {
     if (!list) continue;
     try {
       const {photos, ...rest} = v, photo = list[0] ? await thumbnail(list[0]) : '';
-      await txAll(store => { store('photos').put({id:v.id, list}); store('visits').put({...rest, photo, photoCount:list.length}); });
+      await txAll(store => { store('photos').put(photoRow(v.id, list)); store('visits').put({...rest, photo, photoCount:list.length}); });
     } catch (e) { console.warn('migrate', e); }
   }
 }

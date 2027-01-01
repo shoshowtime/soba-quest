@@ -69,7 +69,7 @@ async function otherOwner(uid) {
 async function keepCopy(rec, list) {
   const {photoSig: _sig, photoDir: _dir, ...rest} = rec;
   const copy = {...rest, id: `${rest.id}-c${print(rest).split('.')[1]}`, updated: Date.now(), visibility: 'private', memo: `【別の端末で直した版】${rest.memo ? '\n' + rest.memo : ''}`};
-  await txAll(st => { st('visits').put(copy); st('photos').put({id: copy.id, list}); });
+  await txAll(st => { st('visits').put(copy); st('photos').put(photoRow(copy.id, list)); });
 }
 // 中身の指紋。前回合わせた時から変わったかを調べる
 const digest = text => { let a = 2166136261, b = 5381; for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = (Math.imul(b, 33) + c) | 0; } return `${text.length}.${a >>> 0}.${b >>> 0}`; };
@@ -141,7 +141,7 @@ async function syncOnce() {
         if (theirs.deleted || time(await getData()) > time(mine)) pull = true; else push = true;
       } else if (mineChanged && theirsChanged && !theirs.deleted) {
         const data = await getData(), {photoSig: sig, photoDir: dir, ...other} = data;
-        const list = kind === 'visit' ? (await tx('photos','readonly', s => s.get(id)))?.list || [] : [];
+        const list = kind === 'visit' ? (await readPhotos(id)) || [] : [];
         const samePhotos = kind !== 'visit' || photoSig(list) === sig;
         if (print(other) === myPrint && samePhotos) push = true;
         else {
@@ -161,7 +161,7 @@ async function syncOnce() {
       const t = Date.now();
       let p = last?.p, n = last?.n || 0, dir = last?.d || '', old = null;
       if (kind === 'visit' && mine) {
-        const list = (await tx('photos','readonly', s => s.get(id)))?.list || [];
+        const list = (await readPhotos(id)) || [];
         if (photoSig(list) !== p) {
           old = {n, dir}; p = photoSig(list); dir = p.split('.').join('-'); n = list.length;
           await pushPhotos(uid, id, list, dir);
@@ -177,7 +177,7 @@ async function syncOnce() {
       let list = null, sig, dir;
       if (data && kind === 'visit') {
         sig = data.photoSig; dir = data.photoDir || ''; delete data.photoSig; delete data.photoDir;
-        const have = (await tx('photos','readonly', s => s.get(id)))?.list;
+        const have = await readPhotos(id);
         if (!have || photoSig(have) !== sig) list = await pullPhotos(uid, id, data.photoCount || 0, dir);
       }
       // 通信している間にこのスマホで書き換えた記録は、次の回に回す
@@ -185,7 +185,7 @@ async function syncOnce() {
       if ((now && print(now)) !== myPrint) { again = true; continue; }
       await txAll(st => {
         if (!data) { st(store).delete(id); if (kind === 'visit') st('photos').delete(id); return; }
-        st(store).put(data); if (list) st('photos').put({id, list});
+        st(store).put(data); if (list) st('photos').put(photoRow(id, list));
       });
       if (data) done[key] = {h: print(data), t: theirs.updated_at, p: sig, n: data.photoCount || 0, d: dir};
       else delete done[key];

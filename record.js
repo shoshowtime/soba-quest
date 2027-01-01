@@ -395,7 +395,7 @@ async function visitForm(v, wish, again, draft) {
     const done = !v && (wish ? wished : wishes.find(w => norm(w.name) === norm(shop) && (!w.loc || !rec.loc || meters(w.loc, rec.loc) <= STAMP_METERS)));
     try {
       await txAll(store => {
-        store('visits').put(rec); store('photos').put({id:rec.id, list:[...photos, ...menuPics]});
+        store('visits').put(rec); store('photos').put(photoRow(rec.id, [...photos, ...menuPics]));
         if (done) store('wishes').delete(done.id);
         if (!v && !holdDraft) store('photos').delete('draft');
       });
