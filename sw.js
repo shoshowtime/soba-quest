@@ -1,6 +1,6 @@
 // 電波がなくても起動できるように、アプリ本体を保存する(地図の画像は保存しない)
 // 最初に保存するのは本体と Lv.1 の絵だけ。ほかのレベルの絵は、画面に出た時に保存する
-const CACHE = 'soba-v52';
+const CACHE = 'soba-v53';
 const IMAGES = 'soba-img';  // 画面に出た絵。版を上げても消さない(中身は裏で新しくする)
 const FILES = ['./','index.html','style.css','logic.js','gmaps.js','cloud.js','friends.js','intro.js','splash.mp4','loading.mp4',
   'core.js','map.js','book.js','ask.js','wish.js','record.js','share.js','app.js','profile.js',

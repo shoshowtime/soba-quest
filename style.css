@@ -503,9 +503,9 @@ details.card,.taste{display:block;background:var(--surface);border:1px solid var
 .record .rating{margin:6px 0;padding:4px 8px}
 .record .rhead{margin-bottom:0;padding-right:0}
 .record .rhead button{height:36px}
-.rhead .val{width:auto;min-width:56px;padding:0 6px;border-color:transparent;background:transparent;color:var(--red)}
-.rhead .val output{display:block;font-size:22px;line-height:36px}
-.rating .val::after{content:"▾";font-size:12px;margin-left:2px;vertical-align:middle;opacity:.6}
+.rhead .val{display:inline-flex;align-items:center;justify-content:center;gap:3px;width:auto;min-width:56px;padding:0 6px;border-color:transparent;background:transparent;color:var(--red)}
+.rhead .val output{display:inline;min-width:0;font-size:22px;line-height:1}
+.rating .val::after{content:"▾";font-size:12px;line-height:1;opacity:.6}
 .record .rating .cells{display:none;margin-top:6px}
 .record .rating.open .cells{display:grid}
 .record .rating.open .val::after{content:"▴"}
